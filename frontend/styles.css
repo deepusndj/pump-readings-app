@@ -571,3 +571,12 @@ button.missing-chip { cursor: pointer; -webkit-tap-highlight-color: transparent;
 
 .remember-row { display: flex; align-items: center; gap: 8px; font-size: 13.5px; color: var(--text-dim); margin: 4px 0 14px; }
 .remember-row input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--petrol); }
+
+/* Owner tables: block select / paste preview (gridpaste.js) */
+.cost-cell.gsel, .stock-cell.gsel { background: rgba(120, 170, 255, 0.22); border-color: var(--petrol); }
+.cost-cell.gpaste, .stock-cell.gpaste { background: rgba(60, 200, 150, 0.22); border-color: var(--ok); }
+.gp-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; padding: 10px 12px; border: 1px solid var(--petrol); border-radius: 10px; background: var(--surface-raised); font-size: 13px; }
+.gp-bar span { flex: 1 1 220px; }
+.gp-bar button { font: inherit; font-weight: 600; padding: 7px 14px; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: var(--text); cursor: pointer; }
+.gp-bar button.gp-ok { background: var(--petrol); color: #1a1405; border-color: var(--petrol); }
+.gp-bar button:disabled { opacity: 0.5; cursor: default; }
