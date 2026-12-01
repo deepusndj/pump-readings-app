@@ -29,7 +29,7 @@ SHIFTS = ("Morning", "Afternoon")
 SIMPLE_FIELDS = ["float", "s_petrol", "s_diesel", "s_gas", "s_oil", "s_bw", "s_card", "s_fleet",
                  "tl_petrol", "tl_diesel", "tr_petrol", "tr_diesel", "r_borrow"]
 # row-list name -> number of columns the client sends for each row
-ROW_LISTS = {"osale": 2, "reps": 2, "accs": 2, "oths": 2, "exps": 2, "sals": 3}
+ROW_LISTS = {"osale": 2, "reps": 2, "accs": 2, "oths": 2, "borrows": 2, "exps": 2, "sals": 3}
 MAX_ROWS = 100
 MAX_TEXT = 80
 COUNT_SLOTS = 7  # 6 note sizes + coins

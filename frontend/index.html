@@ -14,7 +14,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css?v=20261110e">
-<link rel="stylesheet" href="manager.css?v=20261201a">
+<link rel="stylesheet" href="manager.css?v=20261202a">
 </head>
 <body>
 
@@ -173,7 +173,13 @@
                 <div class="errmsg" id="mgr_rep_msg" hidden>Pick every creditor from the list.</div>
                 <div class="linkrow">Creditor not in the list? <button class="linkbtn" data-newcr>Add new creditor</button></div>
               </div>
-              <div class="row"><label for="mgr_r_borrow">Borrowed money</label><div class="money"><input id="mgr_r_borrow" data-recv inputmode="decimal" placeholder="0.00"></div></div>
+              <div style="padding:10px 0 4px;border-top:1px solid var(--line)">
+                <div>Borrowed money</div>
+                <div style="color:var(--faint);font-size:12px;margin-bottom:4px">Money borrowed for this shift. Each amount needs to say who or where it is from.</div>
+                <div id="mgr_borrows"></div>
+                <button class="add" id="mgr_addBorrow">+ Add another</button>
+                <div class="errmsg" id="mgr_r_borrow_msg" hidden>Say where each borrowed amount is from before saving.</div>
+              </div>
               <div style="padding:10px 0 4px;border-top:1px solid var(--line)">
                 <div>Others</div>
                 <div style="color:var(--faint);font-size:12px;margin-bottom:4px">Anything else received. Each amount needs its details.</div>
@@ -348,6 +354,6 @@
 <div class="fc-toast" id="fcToast"></div>
 
 <script src="app.js?v=20261110e"></script>
-<script src="manager.js?v=20261201a"></script>
+<script src="manager.js?v=20261202a"></script>
 </body>
 </html>

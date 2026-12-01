@@ -12,7 +12,7 @@
   var num = function (v) { var n = parseFloat(String(v).replace(/[^0-9.\-]/g, '')); return isFinite(n) ? n : 0; };
   var DENOMS = [[500, '₹500'], [200, '₹200'], [100, '₹100'], [50, '₹50'], [20, '₹20'], [10, '₹10']];
   var SIMPLE = ['float', 's_petrol', 's_diesel', 's_gas', 's_oil', 's_bw', 's_card', 's_fleet',
-    'tl_petrol', 'tl_diesel', 'tr_petrol', 'tr_diesel', 'r_borrow'];
+    'tl_petrol', 'tl_diesel', 'tr_petrol', 'tr_diesel'];
 
   function today() {
     var d = new Date();
@@ -285,7 +285,7 @@
   document.querySelectorAll('#mgrApp [data-newcr]').forEach(function (b) { b.onclick = function () { gotoAddCreditor(''); }; });
 
   /* ---------------- dynamic rows ---------------- */
-  var accs = $('accs'), oths = $('oths'), exps = $('exps'), sals = $('sals'), osale = $('osale'), reps = $('reps');
+  var accs = $('accs'), borrows = $('borrows'), oths = $('oths'), exps = $('exps'), sals = $('sals'), osale = $('osale'), reps = $('reps');
   function row(box, cls, html, fill) {
     var r = document.createElement('div'); r.className = cls; r.innerHTML = html; fill(r);
     r.querySelector('.x').onclick = function () { r.remove(); if (!box.children.length) box._add(); edited(); };
@@ -293,15 +293,17 @@
   }
   var AMT = '<div class="money"><input class="@" inputmode="decimal" placeholder="0.00" aria-label="Amount"></div>';
   function addAcc(n, a) { row(accs, 'exp oth', '<input class="a-d" data-cr placeholder="Type or pick a creditor" autocomplete="off" aria-label="Creditor">' + AMT.replace('@', 'a-a') + '<button class="x" aria-label="Remove creditor" title="Remove">&times;</button>', function (r) { r.querySelector('.a-d').value = n || ''; r.querySelector('.a-a').value = a || ''; }); }
+  function addBorrow(d, a) { row(borrows, 'exp oth', '<input class="b-d" placeholder="Where is it from? (required)" autocomplete="off" aria-label="Where the borrowed money is from"><div class="money"><input class="b-a" data-recv inputmode="decimal" placeholder="0.00" aria-label="Borrowed amount"></div><button class="x" aria-label="Remove row" title="Remove">&times;</button>', function (r) { r.querySelector('.b-d').value = d || ''; r.querySelector('.b-a').value = a || ''; }); }
   function addOth(d, a) { row(oths, 'exp oth', '<input class="o-d" placeholder="Details (required)" aria-label="Details"><div class="money"><input class="o-a" data-recv inputmode="decimal" placeholder="0.00" aria-label="Amount"></div><button class="x" aria-label="Remove row" title="Remove">&times;</button>', function (r) { r.querySelector('.o-d').value = d || ''; r.querySelector('.o-a').value = a || ''; }); }
   function addExp(d, a) { row(exps, 'exp oth', '<input class="e-d" data-pick="exp" placeholder="Type or pick an expense" autocomplete="off" aria-label="Expense description">' + AMT.replace('@', 'e-a') + '<button class="x" aria-label="Remove expense" title="Remove">&times;</button>', function (r) { r.querySelector('.e-d').value = d || ''; r.querySelector('.e-a').value = a || ''; }); }
   function addSal(n, t, a) { row(sals, 'exp', '<input class="s-d" data-pick="staff" placeholder="Type or pick a name (required)" autocomplete="off" aria-label="Staff name"><select class="s-t" aria-label="Salary or advance"><option>Salary</option><option>Advance</option></select>' + AMT.replace('@', 's-a') + '<button class="x" aria-label="Remove row" title="Remove">&times;</button>', function (r) { r.querySelector('.s-d').value = n || ''; r.querySelector('.s-t').value = t || 'Salary'; r.querySelector('.s-a').value = a || ''; }); }
   function addOs(d, a) { row(osale, 'exp oth', '<input class="os-d" placeholder="What is it? (required)" aria-label="What the other sale is"><div class="money"><input class="os-a" data-sum="sales" inputmode="decimal" placeholder="0.00" aria-label="Amount"></div><button class="x" aria-label="Remove row" title="Remove">&times;</button>', function (r) { r.querySelector('.os-d').value = d || ''; r.querySelector('.os-a').value = a || ''; }); }
   function addRp(n, a) { return row(reps, 'exp oth', '<input class="rp-d" data-cr placeholder="Type or pick a creditor" autocomplete="off" aria-label="Creditor"><div class="money"><input class="rp-a" data-recv inputmode="decimal" placeholder="0.00" aria-label="Amount repaid"></div><button class="x" aria-label="Remove repayment" title="Remove">&times;</button>', function (r) { r.querySelector('.rp-d').value = n || ''; r.querySelector('.rp-a').value = a || ''; }); }
-  osale._add = addOs; reps._add = addRp; accs._add = addAcc; oths._add = addOth; exps._add = addExp; sals._add = addSal;
+  osale._add = addOs; reps._add = addRp; accs._add = addAcc; borrows._add = addBorrow; oths._add = addOth; exps._add = addExp; sals._add = addSal;
   $('addOs').onclick = function () { addOs(); osale.lastChild.querySelector('.os-d').focus(); };
   $('addRp').onclick = function () { addRp(); reps.lastChild.querySelector('.rp-d').focus(); };
   $('addAcc').onclick = function () { addAcc(); accs.lastChild.querySelector('.a-d').focus(); };
+  $('addBorrow').onclick = function () { addBorrow(); borrows.lastChild.querySelector('.b-d').focus(); };
   $('addOth').onclick = function () { addOth(); oths.lastChild.querySelector('.o-d').focus(); };
   $('addExp').onclick = function () { addExp(); exps.lastChild.querySelector('.e-d').focus(); };
   $('addSal').onclick = function () { addSal(); sals.lastChild.querySelector('.s-d').focus(); };
@@ -329,6 +331,7 @@
     return first;
   }
   function accMissing() { return missing(accs, '.a-d', '.a-a'); }
+  function borrowMissing() { return missing(borrows, '.b-d', '.b-a'); }
   function othMissing() { return missing(oths, '.o-d', '.o-a'); }
   function salMissing() { return missing(sals, '.s-d', '.s-a'); }
   function osMissing() { return missing(osale, '.os-d', '.os-a'); }
@@ -369,7 +372,7 @@
     $('acc_msg').hidden = !accMissing();
     var expAll = 0; exps.querySelectorAll('.e-a').forEach(function (i) { expAll += num(i.value); });
     var recv = 0; document.querySelectorAll('#mgrApp [data-recv]').forEach(function (i) { recv += num(i.value); });
-    $('r_other_msg').hidden = !othMissing();
+    $('r_other_msg').hidden = !othMissing(); $('r_borrow_msg').hidden = !borrowMissing();
     var sal = 0; sals.querySelectorAll('.s-a').forEach(function (i) { sal += num(i.value); });
     $('sal_msg').hidden = !salMissing();
     var counted = 0, any = false;
@@ -451,7 +454,7 @@
     return {
       f: f, counts: [].map.call(cc.querySelectorAll('input'), function (i) { return i.value; }),
       osale: rowsOf(osale, ['.os-d', '.os-a']), reps: rowsOf(reps, ['.rp-d', '.rp-a']), accs: rowsOf(accs, ['.a-d', '.a-a']),
-      oths: rowsOf(oths, ['.o-d', '.o-a']), exps: rowsOf(exps, ['.e-d', '.e-a']), sals: rowsOf(sals, ['.s-d', '.s-t', '.s-a']),
+      oths: rowsOf(oths, ['.o-d', '.o-a']), borrows: rowsOf(borrows, ['.b-d', '.b-a']), exps: rowsOf(exps, ['.e-d', '.e-a']), sals: rowsOf(sals, ['.s-d', '.s-t', '.s-a']),
       prog: JSON.parse(JSON.stringify(prog))
     };
   }
@@ -480,7 +483,8 @@
     SIMPLE.forEach(function (id) { $(id).value = f[id] != null ? f[id] : ''; });
     cc.querySelectorAll('input').forEach(function (i, k) { i.value = (d.counts && d.counts[k]) || ''; });
     function fill(box, rows, add) { box.innerHTML = ''; (rows || []).forEach(function (r) { add.apply(null, r); }); if (!box.children.length) add(); }
-    fill(osale, d.osale, addOs); fill(reps, d.reps, addRp); fill(accs, d.accs, addAcc); fill(oths, d.oths, addOth); fill(exps, d.exps, addExp); fill(sals, d.sals, addSal);
+    fill(osale, d.osale, addOs); fill(reps, d.reps, addRp); fill(accs, d.accs, addAcc); fill(oths, d.oths, addOth);
+    fill(borrows, (d.borrows && d.borrows.length) ? d.borrows : (num(f.r_borrow) > 0 ? [['', f.r_borrow]] : []), addBorrow); fill(exps, d.exps, addExp); fill(sals, d.sals, addSal);
     if (d.prog) {
       prog = { open: d.prog.open, s1: d.prog.s1 || 1, s2: d.prog.s2 || 1, done: { 1: !!(d.prog.done && d.prog.done['1']), 2: !!(d.prog.done && d.prog.done['2']), 3: !!(d.prog.done && d.prog.done['3']) } };
       if (prog.done[1]) prog.s1 = 3; if (prog.done[2]) prog.s2 = 3;
@@ -543,7 +547,7 @@
     prog.s1 = 3; dirty = true; refresh(); goto($('sub1c')); flush();
   };
   $('save1').onclick = function () {
-    touched1 = true; var m = salesMissing() || osMissing() || accMissing() || repMissing() || othMissing();
+    touched1 = true; var m = salesMissing() || osMissing() || accMissing() || repMissing() || borrowMissing() || othMissing();
     if (m) { calc(); m.focus(); toast('Fill in the missing name or details first', true); return; }
     saveStep(1, function () { return 'Sales / income saved.' + leftNote(); });
   };
