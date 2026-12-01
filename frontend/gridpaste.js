@@ -92,9 +92,20 @@
   document.addEventListener('paste', function (e) {
     var t = e.target; if (!(t.matches && t.matches(CELL))) return;
     var text = (e.clipboardData || window.clipboardData).getData('text');
-    if (!/[\t\n\r]/.test(text.replace(/[\r\n]+$/, ''))) return;           // one value: normal paste
-    e.preventDefault();
     var p = posOf(t); if (!p) return;
+    var one = !/[\t\n\r]/.test(text.replace(/[\r\n]+$/, ''));
+    if (one) {
+      // One copied value + several selected cells: fill every selected cell with it.
+      if (!(range && range.table === p.table && multi())) return;   // otherwise a normal single paste
+      e.preventDefault();
+      var pv = parseCell(text.trim());
+      if (!pv.value && pv.value !== 0) { say(p.table, 'The copied text is not a number, so nothing was pasted', 'err'); return; }
+      var gg = grid(p.table), fills = [];
+      for (var rr = range.r1; rr <= range.r2; rr++) for (var cc = range.c1; cc <= range.c2; cc++) if (gg[rr] && gg[rr][cc]) fills.push({ input: gg[rr][cc], value: pv.value });
+      showBar(p.table, fills, 0, 0, 'Fill the ' + fills.length + ' selected cells with ' + pv.value + '?');
+      return;
+    }
+    e.preventDefault();
     var start = (range && range.table === p.table && multi()) ? { r: range.r1, c: range.c1 } : { r: p.r, c: p.c };
     var rows = text.replace(/\r/g, '').split('\n'); while (rows.length && rows[rows.length - 1].trim() === '') rows.pop();
     var g = grid(p.table), changes = [], skipped = 0, bad = 0, outside = 0;
@@ -110,17 +121,22 @@
     });
     cancelPending(); clearHighlight();
     if (!changes.length) { say(p.table, 'Nothing to paste: no numbers found' + (outside ? ' inside the table' : ''), 'err'); return; }
+    showBar(p.table, changes, bad, outside);
+  });
+
+  function showBar(table, changes, bad, outside, question) {
+    cancelPending();
     changes.forEach(function (ch) { ch.input.classList.add('gpaste'); });
-    pending = { table: p.table, changes: changes };
+    pending = { table: table, changes: changes };
     var bar = document.createElement('div'); bar.id = 'gpBar'; bar.className = 'gp-bar';
     var label = document.createElement('span');
-    label.textContent = 'Paste ' + changes.length + ' value' + (changes.length === 1 ? '' : 's') + ' into the highlighted cells? They will replace what is there.' +
+    label.textContent = (question || ('Paste ' + changes.length + ' value' + (changes.length === 1 ? '' : 's') + ' into the highlighted cells?')) + ' They will replace what is there.' +
       (bad ? ' ' + bad + ' not a number, skipped.' : '') + (outside ? ' ' + outside + ' fall outside the table, skipped.' : '');
     var ok = document.createElement('button'); ok.type = 'button'; ok.className = 'gp-ok'; ok.textContent = 'Apply'; ok.onclick = applyPending;
     var no = document.createElement('button'); no.type = 'button'; no.className = 'gp-no'; no.textContent = 'Cancel'; no.onclick = cancelPending;
     bar.appendChild(label); bar.appendChild(ok); bar.appendChild(no);
-    var host = p.table.closest('.cost-table-wrap, .stock-table-wrap'); host.parentNode.insertBefore(bar, host);
-  });
+    var host = table.closest('.cost-table-wrap, .stock-table-wrap'); host.parentNode.insertBefore(bar, host);
+  }
 
   async function pool(items, worker, size) {
     var i = 0, failed = 0;
