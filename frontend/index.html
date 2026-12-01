@@ -12,9 +12,11 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<script>try{var v=localStorage.getItem("pr-view");if(window.innerWidth>=900&&(v==="pc"||(!v&&window.innerWidth>=1100)))document.documentElement.classList.add("pc")}catch(e){}</script>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css?v=20261202a">
 <link rel="stylesheet" href="manager.css?v=20261202a">
+<link rel="stylesheet" href="view.css?v=20261202c">
 </head>
 <body>
 
@@ -36,6 +38,14 @@
       </button>
     </div>
     <div id="roleOwnerGate"></div>
+    <div class="view-pick" id="viewPick">
+      <div class="view-pick-label">How do you want to see the app?</div>
+      <div class="view-switch" role="group" aria-label="App view">
+        <button type="button" data-view="phone">Phone view</button>
+        <button type="button" data-view="pc">Computer view</button>
+      </div>
+      <div class="view-pick-hint">Computer view needs a screen at least 900px wide.</div>
+    </div>
   </div>
 </div>
 
@@ -297,6 +307,10 @@
       </div>
     </div>
     <div class="tabs" id="tabBar"></div>
+    <div class="view-switch side-switch" role="group" aria-label="App view">
+      <button type="button" data-view="phone">Phone</button>
+      <button type="button" data-view="pc">Computer</button>
+    </div>
   </header>
 
   <main>
@@ -356,5 +370,6 @@
 <script src="app.js?v=20261110e"></script>
 <script src="manager.js?v=20261202a"></script>
 <script src="gridpaste.js?v=20261202b"></script>
+<script src="view.js?v=20261202c"></script>
 </body>
 </html>
