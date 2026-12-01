@@ -14,6 +14,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css?v=20261110e">
+<link rel="stylesheet" href="manager.css?v=20261201a">
 </head>
 <body>
 
@@ -29,9 +30,255 @@
         <div class="role-card-title">Owner 🔒</div>
         <div class="role-card-sub">Cost &amp; stock month-grid, history</div>
       </button>
+      <button class="role-card manager" id="roleManagerBtn">
+        <div class="role-card-title">Manager</div>
+        <div class="role-card-sub">Balance sheet and creditors accounts</div>
+      </button>
     </div>
     <div id="roleOwnerGate"></div>
   </div>
+</div>
+
+<div class="mgr-app hidden" id="mgrApp">
+  <div class="mgr-wrap">
+    <header class="mgr-head">
+      <div class="mgr-brand">
+        <div><b id="mgr_hTitle">Manager</b><small id="mgr_hSub">Choose an option</small></div>
+        <button class="ghost" id="mgr_backBtn">&larr; Switch</button>
+      </div>
+    </header>
+
+  <!-- Manager menu -->
+  <section id="mgr_menu" hidden>
+    <div class="menu">
+      <button class="card-btn bs" id="mgr_mgrBs">
+        <div class="t">Balance sheet</div>
+        <div class="s">End-of-shift sales, expenditure and cash count</div>
+      </button>
+      <button class="card-btn" id="mgr_mgrCr">
+        <div class="t">Creditors accounts</div>
+        <div class="s">Add creditors here. They appear in the balance sheet as a drop-down</div>
+      </button>
+    </div>
+  </section>
+
+  <!-- Creditors accounts -->
+  <section id="mgr_cred" hidden>
+    <div id="mgr_crList">
+      <div class="crsum">
+        <div><small>Total owing</small><b id="mgr_cr_total">&#8377;0.00</b></div>
+        <div><small>Creditors owing</small><b id="mgr_cr_count">0</b></div>
+      </div>
+      <button class="primary next" id="mgr_cr_new" style="margin-top:14px">+ Add new creditor</button>
+      <div class="panel" id="mgr_cr_form" hidden style="margin-top:12px">
+        <div style="font-weight:600;margin-bottom:8px">New creditor</div>
+        <label for="mgr_cr_name" style="display:block;color:var(--dim);font-size:12px;margin-bottom:4px">Name</label>
+        <input id="mgr_cr_name" placeholder="Creditor name" autocomplete="off">
+        <div class="row" style="margin-top:8px"><label for="mgr_cr_open">Already owes<span class="hint">Optional. What they owed before you started</span></label><div class="money"><input id="mgr_cr_open" inputmode="decimal" placeholder="0.00"></div></div>
+        <div class="errmsg" id="mgr_cr_err" hidden></div>
+        <div class="actions"><button class="secondary" id="mgr_cr_cancel">Cancel</button><button class="primary" id="mgr_cr_save">Save creditor</button></div>
+      </div>
+      <h2>Creditors</h2>
+      <input id="mgr_cr_search" placeholder="Search a name" aria-label="Search creditors">
+      <div id="mgr_cr_rows"></div>
+    </div>
+    <div id="mgr_crDetail" hidden>
+      <button class="ghost" id="mgr_crBack" style="margin-top:16px">&larr; All creditors</button>
+      <h2 id="mgr_cd_name" style="margin-top:14px;font-size:18px;color:var(--text)"></h2>
+      <div class="crsum" style="margin-top:8px">
+        <div><small>Charged to account</small><b id="mgr_cd_given">&#8377;0.00</b></div>
+        <div><small>Paid back</small><b id="mgr_cd_paid">&#8377;0.00</b></div>
+      </div>
+      <div class="crsum" style="margin-top:10px;grid-template-columns:1fr">
+        <div><small>Owing now</small><b id="mgr_cd_owe" style="font-size:22px">&#8377;0.00</b></div>
+      </div>
+      <h2>Balance before this app <span class="pill">optional</span></h2>
+      <div class="panel"><div class="row"><label for="mgr_cd_open">Opening balance<span class="hint">What this creditor already owed before these shifts</span></label><div class="money"><input id="mgr_cd_open" inputmode="decimal" placeholder="0.00"></div></div></div>
+      <h2>Entries</h2>
+      <div class="ledger" id="mgr_cd_ledger"></div>
+      <div class="clearrow"><button class="secondary" id="mgr_cd_remove" style="padding:10px 16px">Remove creditor</button></div>
+    </div>
+  </section>
+
+  <!-- Screen 2: Balance sheet -->
+  <section id="mgr_sheet" hidden>
+    <h2>Shift</h2>
+    <div class="panel">
+      <div class="top-fields">
+        <div><label for="mgr_date">Date</label><input type="date" id="mgr_date"></div>
+        <div><label for="mgr_shift">Shift</label>
+          <select id="mgr_shift"><option value="">Select shift</option><option>Morning</option><option>Afternoon</option></select></div>
+      </div>
+    </div>
+    <p class="note" id="mgr_pickNote">Choose a date and a shift to start.</p>
+
+    <div id="mgr_afterPick" hidden>
+      <h2>Cash at start of shift <span class="pill">optional</span></h2>
+      <div class="panel">
+        <div class="row"><label for="mgr_float">Opening float<span class="hint">Leave empty if no cash was left in the till</span></label>
+          <div class="money"><input id="mgr_float" inputmode="decimal" placeholder="0.00"></div></div>
+      </div>
+
+      <!-- Step 1 -->
+      <div class="step" id="mgr_st1">
+        <button class="st-head" id="mgr_st1h" data-st="1"><span class="num">1</span><span><span class="st-t">Sales / income</span><span class="st-s" id="mgr_st1s"></span></span></button>
+        <div class="st-body" id="mgr_sb1" data-n="1" hidden>
+          <div id="mgr_sub1a">
+            <h2>Sales this shift</h2>
+            <div class="panel" id="mgr_sales">
+              <div class="row"><label for="mgr_s_petrol">Petrol <span class="pill">required</span></label><div class="money"><input id="mgr_s_petrol" data-sum="sales" inputmode="decimal" placeholder="0.00"></div></div>
+              <div class="row"><label for="mgr_s_diesel">Diesel <span class="pill">required</span></label><div class="money"><input id="mgr_s_diesel" data-sum="sales" inputmode="decimal" placeholder="0.00"></div></div>
+              <div class="row"><label for="mgr_s_gas">Gas</label><div class="money"><input id="mgr_s_gas" data-sum="sales" inputmode="decimal" placeholder="0.00"></div></div>
+              <div class="row"><label for="mgr_s_oil">Oil</label><div class="money"><input id="mgr_s_oil" data-sum="sales" inputmode="decimal" placeholder="0.00"></div></div>
+              <div class="row"><label for="mgr_s_bw">Battery water</label><div class="money"><input id="mgr_s_bw" data-sum="sales" inputmode="decimal" placeholder="0.00"></div></div>
+              <div style="padding:10px 0 4px;border-top:1px solid var(--line)">
+                <div>Others</div>
+                <div style="color:var(--faint);font-size:12px;margin-bottom:4px">Anything not listed above. Say what it is.</div>
+                <div id="mgr_osale"></div>
+                <button class="add" id="mgr_addOs">+ Add another</button>
+                <div class="errmsg" id="mgr_os_msg" hidden>Say what the other sale is for every amount.</div>
+              </div>
+              <div class="errmsg" id="mgr_sales_msg" hidden>Petrol and diesel sales are required. Enter 0 if there were none.</div>
+              <div class="sum"><span>Total sales</span><span id="mgr_t_sales">₹0.00</span></div>
+            </div>
+            <button class="primary next" id="mgr_go1a">Continue</button>
+          </div>
+
+          <div id="mgr_sub1b" hidden>
+            <h2>Money not received in cash</h2>
+            <div class="panel">
+              <div class="row"><label for="mgr_s_card">Card / UPI</label><div class="money"><input id="mgr_s_card" inputmode="decimal" placeholder="0.00"></div></div>
+              <div style="padding:10px 0 6px;border-top:1px solid var(--line)">
+                <div>Creditors</div>
+                <div style="color:var(--faint);font-size:12px;margin-bottom:4px">Charged to an account, no money taken. Type a name or tap to pick from the list.</div>
+                <div id="mgr_accs"></div>
+                <button class="add" id="mgr_addAcc">+ Add creditor</button>
+                <div class="errmsg" id="mgr_acc_msg" hidden>Pick every creditor from the list.</div>
+                <div class="linkrow">Creditor not in the list? <button class="linkbtn" data-newcr>Add new creditor</button></div>
+              </div>
+              <div class="row" style="border-top:1px solid var(--line)"><label for="mgr_s_fleet">Fleet app<span class="hint">Paid through the fleet app, no cash taken</span></label><div class="money"><input id="mgr_s_fleet" inputmode="decimal" placeholder="0.00"></div></div>
+              <div class="sum"><span>Total not received in cash</span><span id="mgr_t_cashsales">₹0.00</span></div>
+            </div>
+            <button class="primary next" id="mgr_go1b">Continue</button>
+          </div>
+
+          <div id="mgr_sub1c" hidden>
+            <h2>Other money received this shift</h2>
+            <div class="panel">
+              <div style="padding:2px 0 8px">
+                <div>Creditors repayment</div>
+                <div style="color:var(--faint);font-size:12px">Cash paid back by customers who owed money. Type a name or tap to pick from the list.</div>
+                <div id="mgr_reps"></div>
+                <button class="add" id="mgr_addRp">+ Add repayment</button>
+                <div class="errmsg" id="mgr_rep_msg" hidden>Pick every creditor from the list.</div>
+                <div class="linkrow">Creditor not in the list? <button class="linkbtn" data-newcr>Add new creditor</button></div>
+              </div>
+              <div class="row"><label for="mgr_r_borrow">Borrowed money</label><div class="money"><input id="mgr_r_borrow" data-recv inputmode="decimal" placeholder="0.00"></div></div>
+              <div style="padding:10px 0 4px;border-top:1px solid var(--line)">
+                <div>Others</div>
+                <div style="color:var(--faint);font-size:12px;margin-bottom:4px">Anything else received. Each amount needs its details.</div>
+                <div id="mgr_oths"></div>
+                <button class="add" id="mgr_addOth">+ Add another</button>
+                <div class="errmsg" id="mgr_r_other_msg" hidden>Add details for every &ldquo;Others&rdquo; amount before saving.</div>
+              </div>
+              <div class="sum"><span>Total other money received</span><span id="mgr_t_recv">₹0.00</span></div>
+            </div>
+            <button class="primary next" id="mgr_save1">Save sales / income</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Step 2 -->
+      <div class="step" id="mgr_st2">
+        <button class="st-head" id="mgr_st2h" data-st="2"><span class="num">2</span><span><span class="st-t">Expenditure</span><span class="st-s" id="mgr_st2s"></span></span></button>
+        <div class="st-body" id="mgr_sb2" data-n="2" hidden>
+          <div id="mgr_sub2a">
+            <h2>Testing fuel <span class="pill">required</span></h2>
+            <div class="panel">
+              <div class="test-sub">Fuel taken from the pump to test it this shift. Enter 0 if none.</div>
+              <div class="tf" data-f="petrol">
+                <div class="tf-top"><b>Testing petrol</b><span class="tf-val" id="mgr_tv_petrol">₹0.00</span></div>
+                <div class="tf-in">
+                  <div><label for="mgr_tl_petrol">Litres tested</label><input id="mgr_tl_petrol" class="tl" data-f="petrol" inputmode="decimal" placeholder="0"></div>
+                  <div><label for="mgr_tr_petrol">Rate (₹ per litre)</label><input id="mgr_tr_petrol" class="tr" data-f="petrol" inputmode="decimal"></div>
+                </div>
+              </div>
+              <div class="tf" data-f="diesel">
+                <div class="tf-top"><b>Testing diesel</b><span class="tf-val" id="mgr_tv_diesel">₹0.00</span></div>
+                <div class="tf-in">
+                  <div><label for="mgr_tl_diesel">Litres tested</label><input id="mgr_tl_diesel" class="tl" data-f="diesel" inputmode="decimal" placeholder="0"></div>
+                  <div><label for="mgr_tr_diesel">Rate (₹ per litre)</label><input id="mgr_tr_diesel" class="tr" data-f="diesel" inputmode="decimal"></div>
+                </div>
+              </div>
+              <div class="test-sub" id="mgr_rateNote" style="margin-top:8px">Rates are filled in from the last saved rate. You can edit them.</div>
+              <div class="errmsg" id="mgr_test_msg" hidden>Enter the litres tested for both petrol and diesel (0 if none).</div>
+              <div class="sum"><span>Total testing fuel</span><span id="mgr_t_test">₹0.00</span></div>
+            </div>
+            <button class="primary next" id="mgr_go2a">Continue</button>
+          </div>
+
+          <div id="mgr_sub2b" hidden>
+            <h2>Other expenses</h2>
+            <div class="panel">
+              <div id="mgr_exps"></div>
+              <button class="add" id="mgr_addExp">+ Add expense</button>
+              <div class="sum"><span>Total other expenses</span><span id="mgr_t_exp">₹0.00</span></div>
+            </div>
+            <button class="primary next" id="mgr_go2b">Continue</button>
+          </div>
+
+          <div id="mgr_sub2c" hidden>
+            <h2>Salary / advances</h2>
+            <div class="panel">
+              <div id="mgr_sals"></div>
+              <button class="add" id="mgr_addSal">+ Add person</button>
+              <div class="errmsg" id="mgr_sal_msg" hidden>Enter the name for every salary or advance amount.</div>
+              <div class="sum"><span>Total salary / advances</span><span id="mgr_t_sal">₹0.00</span></div>
+            </div>
+            <button class="primary next" id="mgr_save2">Save expenditure</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Step 3 -->
+      <div class="step" id="mgr_st3">
+        <button class="st-head" id="mgr_st3h" data-st="3"><span class="num">3</span><span><span class="st-t">Cash count</span><span class="st-s" id="mgr_st3s"></span></span></button>
+        <div class="st-body" id="mgr_sb3" data-n="3" hidden>
+          <div>
+            <h2>Cash in the till <span class="pill">what is physically there</span></h2>
+            <div class="panel">
+              <div class="count" id="mgr_count"></div>
+              <div class="test-sub" style="margin-top:8px">Coins: enter the total rupees of all coins below ₹10 together (₹5, ₹2, ₹1), not how many coins.</div>
+              <div class="sum"><span>Cash counted</span><span id="mgr_t_count">₹0.00</span></div>
+            </div>
+            <button class="primary next" id="mgr_save3">Save cash count</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Final result: appears once all three steps are saved -->
+      <div id="mgr_results" hidden>
+        <h2>Result</h2>
+        <div class="tally" id="mgr_tally" style="margin-top:0">
+          <div class="line"><span>Total sales this shift</span><span id="mgr_y_sales">₹0.00</span></div>
+          <div class="line"><span>&minus; Not received in cash (card/UPI + creditors + fleet app)</span><span id="mgr_y_notcash">₹0.00</span></div>
+          <div class="line"><span>&minus; Other expenses</span><span id="mgr_y_exp">₹0.00</span></div>
+          <div class="line"><span>&minus; Testing fuel</span><span id="mgr_y_test">₹0.00</span></div>
+          <div class="line"><span>&minus; Salary / advances</span><span id="mgr_y_sal">₹0.00</span></div>
+          <div class="line"><span>+ Other money received</span><span id="mgr_y_recv">₹0.00</span></div>
+          <div class="line" id="mgr_floatLine" hidden><span>+ Opening float</span><span id="mgr_y_float">₹0.00</span></div>
+          <div class="line strong"><span>Cash that should be in hand</span><span id="mgr_y_expected">₹0.00</span></div>
+          <div class="line strong"><span>Cash counted</span><span id="mgr_y_counted">₹0.00</span></div>
+          <div class="verdict idle" id="mgr_verdict"><div class="big" id="mgr_v_big">&mdash;</div><div class="lbl" id="mgr_v_lbl"></div></div>
+          <div class="meter"><span id="mgr_m_label">Pump meters for the day</span><span><b id="mgr_m_sales">&mdash;</b> vs <b id="mgr_m_meter">&mdash;</b> &middot; <b id="mgr_m_diff">&mdash;</b></span></div>
+        </div>
+      </div>
+
+      <div class="clearrow"><button class="secondary" id="mgr_clear" style="padding:10px 16px">Clear this shift</button></div>
+    </div>
+  </section>
+  </div>
+  <div class="mgr-toast" id="mgr_toast" hidden></div>
 </div>
 
 <div class="wrap hidden" id="appWrap">
@@ -101,5 +348,6 @@
 <div class="fc-toast" id="fcToast"></div>
 
 <script src="app.js?v=20261110e"></script>
+<script src="manager.js?v=20261201a"></script>
 </body>
 </html>

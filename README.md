@@ -85,6 +85,23 @@ PythonAnywhere, etc.) — the `backend/` folder is a standard FastAPI app,
 nothing Render-specific is baked into the code itself (only `render.yaml`,
 which you can ignore on another host).
 
+## Manager: Balance sheet and Creditors accounts
+
+The opening page has a third card, **Manager** (no password for now). It opens:
+
+- **Balance sheet** – end-of-shift tally for a date + Morning/Afternoon shift:
+  Sales/income, Expenditure, Cash count (any order, each saved on its own).
+  Once all three are saved it shows the cash that should be in hand vs the
+  cash counted (Balanced / Over / Short) and a pump-meter check against that
+  day's Readings. Opening float is optional.
+- **Creditors accounts** – the creditor list (added only here), what each one
+  owes, and a ledger built from the saved Sales/income step of each shift.
+
+Data lives in the `balance_shifts` and `creditors` tables plus two settings
+rows (`bs_names`, `bs_test_rates`), and is included in backups. The API is under
+`/api/bs/*` (`backend/balance.py`); the screens are `frontend/manager.js` and
+`frontend/manager.css`.
+
 ## Changing the owner password later
 
 Just change the `OWNER_PASSWORD` environment variable (in Render's

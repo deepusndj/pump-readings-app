@@ -1,0 +1,350 @@
+"""
+Manager > Balance sheet and Creditors accounts API.
+
+Mounted by main.py under /api/bs/*. Like the Employee screens, these endpoints
+need no password (the Manager card has none for now).
+
+Data:
+  balance_shifts(date, shift)  one record per date + shift (JSON of the entry form)
+  creditors                    the list people pick from in the balance sheet
+  settings 'bs_names'          remembered expense / staff names
+  settings 'bs_test_rates'     testing-fuel rate changes: [{from, petrol?, diesel?}]
+
+Creditor figures (charged / paid back / owing) are always computed from the
+saved Sales/income step of each shift, so they can never drift from the sheets.
+"""
+import datetime
+import re
+from typing import Optional
+
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel
+
+import database as db
+import ai_assistant
+
+router = APIRouter(prefix="/api/bs")
+
+SHIFTS = ("Morning", "Afternoon")
+SIMPLE_FIELDS = ["float", "s_petrol", "s_diesel", "s_gas", "s_oil", "s_bw", "s_card", "s_fleet",
+                 "tl_petrol", "tl_diesel", "tr_petrol", "tr_diesel", "r_borrow"]
+# row-list name -> number of columns the client sends for each row
+ROW_LISTS = {"osale": 2, "reps": 2, "accs": 2, "oths": 2, "exps": 2, "sals": 3}
+MAX_ROWS = 100
+MAX_TEXT = 80
+COUNT_SLOTS = 7  # 6 note sizes + coins
+
+
+def _now():
+    return datetime.datetime.utcnow().isoformat() + "Z"
+
+
+def _check_date(date: str) -> str:
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date or ""):
+        raise HTTPException(status_code=400, detail="Date must look like 2026-12-01")
+    try:
+        datetime.date.fromisoformat(date)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="That date does not exist")
+    return date
+
+
+def _check_shift(shift: str) -> str:
+    if shift not in SHIFTS:
+        raise HTTPException(status_code=400, detail="Shift must be Morning or Afternoon")
+    return shift
+
+
+def _num(v) -> float:
+    try:
+        n = float(str(v).replace(",", "").strip() or 0)
+    except ValueError:
+        return 0.0
+    return n if n == n and abs(n) < 1e12 else 0.0
+
+
+def _text(v) -> str:
+    return " ".join(str(v if v is not None else "").split())[:MAX_TEXT]
+
+
+def _clean_name(v) -> str:
+    return _text(v)
+
+
+# ---------------------------------------------------------------------------
+# Shift record cleaning (never trust the client shape)
+# ---------------------------------------------------------------------------
+
+def clean_shift_data(raw: dict) -> dict:
+    if not isinstance(raw, dict):
+        raise HTTPException(status_code=400, detail="Bad shift data")
+    f_in = raw.get("f") if isinstance(raw.get("f"), dict) else {}
+    out = {"f": {k: _text(f_in.get(k, "")) for k in SIMPLE_FIELDS}}
+    counts = raw.get("counts") if isinstance(raw.get("counts"), list) else []
+    out["counts"] = [_text(c) for c in (counts + [""] * COUNT_SLOTS)[:COUNT_SLOTS]]
+    for name, cols in ROW_LISTS.items():
+        rows = raw.get(name) if isinstance(raw.get(name), list) else []
+        cleaned = []
+        for r in rows[:MAX_ROWS]:
+            if not isinstance(r, list):
+                continue
+            r = (r + [""] * cols)[:cols]
+            row = [_text(x) for x in r]
+            if name == "sals":
+                row[1] = "Advance" if row[1] == "Advance" else "Salary"
+            cleaned.append(row)
+        out[name] = cleaned
+    prog = raw.get("prog") if isinstance(raw.get("prog"), dict) else {}
+    done_in = prog.get("done") if isinstance(prog.get("done"), dict) else {}
+
+    def stage(v, hi):
+        try:
+            return max(1, min(hi, int(v)))
+        except (TypeError, ValueError):
+            return 1
+
+    try:
+        opened = max(0, min(3, int(prog.get("open", 1))))
+    except (TypeError, ValueError):
+        opened = 1
+    out["prog"] = {
+        "open": opened,
+        "s1": stage(prog.get("s1"), 3),
+        "s2": stage(prog.get("s2"), 3),
+        "done": {k: bool(done_in.get(k)) for k in ("1", "2", "3")},
+    }
+    return out
+
+
+def _is_done(data: dict, n: str) -> bool:
+    return bool(((data.get("prog") or {}).get("done") or {}).get(n))
+
+
+# ---------------------------------------------------------------------------
+# Testing-fuel rates (effective-dated)
+# ---------------------------------------------------------------------------
+
+def base_sell_rates(date: str) -> dict:
+    return ai_assistant.rate_for_date(date, ai_assistant.get_rates())
+
+
+def effective_test_rates(date: str) -> dict:
+    rates = dict(base_sell_rates(date))
+    overrides = sorted(db.get_list_setting("bs_test_rates"), key=lambda o: o.get("from", ""))
+    for o in overrides:
+        if o.get("from", "") <= date:
+            for fuel in ("petrol", "diesel"):
+                if fuel in o:
+                    rates[fuel] = o[fuel]
+    return {"petrol": float(rates["petrol"]), "diesel": float(rates["diesel"])}
+
+
+def _record_rate_overrides(date: str, data: dict):
+    """If the saved testing rate differs from the rate in force on that date,
+    keep the new rate from that date onward."""
+    eff = effective_test_rates(date)
+    changes = {}
+    for fuel in ("petrol", "diesel"):
+        rate = _num(data["f"].get("tr_" + fuel))
+        if rate > 0 and abs(rate - eff[fuel]) > 0.004:
+            changes[fuel] = round(rate, 2)
+    if not changes:
+        return
+    overrides = [o for o in db.get_list_setting("bs_test_rates")]
+    entry = next((o for o in overrides if o.get("from") == date), None)
+    if entry is None:
+        entry = {"from": date}
+        overrides.append(entry)
+    entry.update(changes)
+    overrides.sort(key=lambda o: o.get("from", ""))
+    db.set_setting("bs_test_rates", overrides)
+
+
+# ---------------------------------------------------------------------------
+# Config / names
+# ---------------------------------------------------------------------------
+
+@router.get("/config")
+def config():
+    names = db.get_setting("bs_names", {"exp": [], "staff": []})
+    return {
+        "creditors": db.bs_list_creditors(),
+        "expenseNames": sorted(names.get("exp", []), key=str.lower),
+        "staffNames": sorted(names.get("staff", []), key=str.lower),
+    }
+
+
+class NameBody(BaseModel):
+    kind: str
+    name: str
+
+
+@router.post("/names")
+def remember_name(body: NameBody):
+    if body.kind not in ("exp", "staff"):
+        raise HTTPException(status_code=400, detail="kind must be exp or staff")
+    name = _clean_name(body.name)
+    if not name:
+        raise HTTPException(status_code=400, detail="Name is empty")
+    names = db.get_setting("bs_names", {"exp": [], "staff": []})
+    lst = names.setdefault(body.kind, [])
+    if not any(n.lower() == name.lower() for n in lst):
+        lst.append(name)
+        db.set_setting("bs_names", names)
+    return {"expenseNames": sorted(names.get("exp", []), key=str.lower),
+            "staffNames": sorted(names.get("staff", []), key=str.lower)}
+
+
+@router.get("/rates/{date}")
+def test_rates(date: str):
+    _check_date(date)
+    return effective_test_rates(date)
+
+
+# ---------------------------------------------------------------------------
+# Shift records
+# ---------------------------------------------------------------------------
+
+class ShiftBody(BaseModel):
+    data: dict
+
+
+@router.get("/shift/{date}/{shift}")
+def get_shift(date: str, shift: str):
+    _check_date(date)
+    _check_shift(shift)
+    rec = db.bs_get_shift(date, shift)
+    return rec or {"date": date, "shift": shift, "data": None, "updatedAt": None}
+
+
+@router.put("/shift/{date}/{shift}")
+def put_shift(date: str, shift: str, body: ShiftBody):
+    _check_date(date)
+    _check_shift(shift)
+    data = clean_shift_data(body.data)
+    if _is_done(data, "2"):
+        _record_rate_overrides(date, data)
+    updated = _now()
+    db.bs_put_shift(date, shift, data, updated)
+    return {"date": date, "shift": shift, "updatedAt": updated}
+
+
+@router.delete("/shift/{date}/{shift}")
+def delete_shift(date: str, shift: str):
+    _check_date(date)
+    _check_shift(shift)
+    db.bs_delete_shift(date, shift)
+    return {"ok": True}
+
+
+def _fuel_value(data: dict) -> float:
+    """Petrol + diesel sales + testing fuel value of one saved shift."""
+    f = data["f"]
+    test = sum(_num(f.get("tl_" + k)) * _num(f.get("tr_" + k)) for k in ("petrol", "diesel"))
+    return _num(f.get("s_petrol")) + _num(f.get("s_diesel")) + test
+
+
+@router.get("/day/{date}")
+def day_summary(date: str):
+    """The day's pump-meter value (from the Readings) and what each shift's
+    saved sheet says, for the meter check on the balance sheet."""
+    _check_date(date)
+    reading = db.get_reading(date)
+    meter = None
+    if reading:
+        litres = {"petrol": 0.0, "diesel": 0.0}
+        for fuel in litres:
+            litres[fuel] = float((reading.get("totals") or {}).get(fuel) or 0)
+        for pid, p in (reading.get("pumps") or {}).items():
+            fuel = "petrol" if str(pid).startswith("petrol") else "diesel" if str(pid).startswith("diesel") else None
+            if fuel and isinstance(p, dict):
+                litres[fuel] += max(0.0, _num(p.get("test")))
+        rate = base_sell_rates(date)
+        meter = {"litres": litres, "value": round(litres["petrol"] * rate["petrol"] + litres["diesel"] * rate["diesel"], 2)}
+    shifts = {}
+    for s in SHIFTS:
+        rec = db.bs_get_shift(date, s)
+        d = rec["data"] if rec else None
+        ready = bool(d and _is_done(d, "1") and _is_done(d, "2"))
+        shifts[s] = {"ready": ready, "fuel": round(_fuel_value(d), 2) if ready else 0}
+    return {"date": date, "meter": meter, "shifts": shifts}
+
+
+# ---------------------------------------------------------------------------
+# Creditors accounts
+# ---------------------------------------------------------------------------
+
+def _build_ledgers():
+    creditors = db.bs_list_creditors()
+    by_key = {c["name"].lower(): {"id": c["id"], "name": c["name"], "opening": c["opening"],
+                                  "entries": [], "given": 0.0, "paid": 0.0} for c in creditors}
+    for rec in db.bs_list_shifts():
+        d = rec["data"]
+        if not _is_done(d, "1"):
+            continue
+        for rows, typ in ((d.get("accs", []), "charge"), (d.get("reps", []), "repay")):
+            for r in rows:
+                c = by_key.get(_clean_name(r[0]).lower())
+                amt = _num(r[1])
+                if c is not None and amt > 0:
+                    c["entries"].append({"date": rec["date"], "shift": rec["shift"], "type": typ, "amount": round(amt, 2)})
+    out = []
+    for c in by_key.values():
+        c["entries"].sort(key=lambda e: (e["date"], e["shift"]))
+        for e in c["entries"]:
+            if e["type"] == "charge":
+                c["given"] += e["amount"]
+            else:
+                c["paid"] += e["amount"]
+        c["given"] = round(c["given"], 2)
+        c["paid"] = round(c["paid"], 2)
+        c["owing"] = round(c["opening"] + c["given"] - c["paid"], 2)
+        c["canRemove"] = len(c["entries"]) == 0
+        out.append(c)
+    out.sort(key=lambda c: (-c["owing"], c["name"].lower()))
+    return out
+
+
+@router.get("/creditors")
+def creditors_accounts():
+    return {"creditors": _build_ledgers()}
+
+
+class CreditorBody(BaseModel):
+    name: str
+    opening: float = 0
+
+
+@router.post("/creditors")
+def add_creditor(body: CreditorBody):
+    name = _clean_name(body.name)
+    if not name:
+        raise HTTPException(status_code=400, detail="Enter the creditor's name.")
+    opening = max(0.0, _num(body.opening))
+    created = db.bs_add_creditor(name, opening)
+    if created is None:
+        raise HTTPException(status_code=409, detail="This creditor is already in the list.")
+    return created
+
+
+class OpeningBody(BaseModel):
+    opening: float
+
+
+@router.put("/creditors/{cid}/opening")
+def set_opening(cid: int, body: OpeningBody):
+    if not any(c["id"] == cid for c in db.bs_list_creditors()):
+        raise HTTPException(status_code=404, detail="Creditor not found")
+    db.bs_set_creditor_opening(cid, max(0.0, _num(body.opening)))
+    return {"ok": True}
+
+
+@router.delete("/creditors/{cid}")
+def remove_creditor(cid: int):
+    ledger = next((c for c in _build_ledgers() if c["id"] == cid), None)
+    if ledger is None:
+        raise HTTPException(status_code=404, detail="Creditor not found")
+    if ledger["entries"]:
+        raise HTTPException(status_code=409, detail="This creditor has saved entries and cannot be removed.")
+    db.bs_delete_creditor(cid)
+    return {"ok": True}

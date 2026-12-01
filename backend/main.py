@@ -27,6 +27,7 @@ from pydantic import BaseModel
 import database as db
 import ai_assistant
 import notify
+import balance
 
 OWNER_PASSWORD = os.environ.get("OWNER_PASSWORD", "changeme")
 
@@ -52,6 +53,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.include_router(balance.router)
 
 
 async def get_or_generate_daily_briefing(force: bool = False) -> dict:
@@ -749,7 +751,7 @@ async def no_stale_frontend(request, call_next):
     return resp
 
 
-# Frontend build: 2026-11-10e (clickable missing days). Touch this line when only
+# Frontend build: 2026-12-01a (Manager: balance sheet + creditors). Touch this line when only
 # frontend files change, so Render (rootDir: backend) still redeploys.
 FRONTEND_DIR = os.path.join(os.path.dirname(__file__), "..", "frontend")
 if os.path.isdir(FRONTEND_DIR):

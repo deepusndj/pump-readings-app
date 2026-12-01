@@ -1,0 +1,142 @@
+/* Manager: Balance sheet + Creditors accounts. Everything is scoped under #mgrApp. */
+#mgrApp{
+  --dim:var(--text-dim); --faint:var(--text-faint); --raised:var(--surface-raised);
+  --gold:var(--petrol); --gold-dim:var(--petrol-dim); --blue:var(--diesel); --blue-dim:var(--diesel-dim);
+  --ok-dim:color-mix(in srgb,var(--ok) 22%,transparent);
+  --ui:var(--font-ui); --num:var(--font-num);
+  min-height:100vh; padding-bottom:96px; color:var(--text); font-family:var(--ui); font-size:15px; line-height:1.45;
+}
+#mgrApp.hidden{display:none!important}
+#mgrApp [hidden]{display:none!important}
+#mgrApp .mgr-wrap{max-width:640px;margin:0 auto;padding:0 16px}
+#mgrApp .mgr-head{position:sticky;top:0;z-index:20;background:var(--bg);border-bottom:1px solid var(--line);padding:14px 0 12px;margin:0 -16px;padding-left:16px;padding-right:16px}
+#mgrApp .mgr-head::before{content:"";position:absolute;top:0;left:0;right:0;height:2px;background:var(--gold)}
+#mgrApp .mgr-brand{display:flex;align-items:center;justify-content:space-between;gap:12px}
+#mgrApp .mgr-brand b{font-size:18px;font-weight:700;letter-spacing:.2px}
+#mgrApp .mgr-brand small{display:block;color:var(--dim);font-size:12px;font-weight:400}
+#mgrApp button{font:inherit;color:inherit;cursor:pointer}
+#mgrApp h2{text-align:left}
+#mgrApp input,#mgrApp select{font-family:var(--ui)}
+#mgrApp .money input,#mgrApp .tf-in input,#mgrApp .cc input{font-family:var(--num)}
+.mgr-toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ok);color:#06231b;padding:11px 18px;border-radius:12px;font-weight:600;max-width:calc(100% - 32px);text-align:center;z-index:80;font-family:var(--font-ui)}
+.mgr-toast[hidden]{display:none}
+#mgrCbList{position:fixed;z-index:90;background:var(--bg);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 28px rgba(0,0,0,.35);overflow:auto;padding:4px;font-family:var(--font-ui)}
+#mgrCbList[hidden]{display:none}
+#mgrCbList .cb-item{display:block;width:100%;text-align:left;background:none;border:none;border-radius:8px;padding:10px 12px;font:inherit;font-size:14px;color:var(--text);cursor:pointer}
+#mgrCbList .cb-item.on,#mgrCbList .cb-item:hover{background:var(--surface-raised)}
+#mgrCbList .cb-none{padding:10px 12px 4px;color:var(--text-dim);font-size:13px}
+#mgrCbList .cb-add{color:var(--petrol);font-weight:600}
+
+#mgrApp button{font:inherit;color:inherit;cursor:pointer}
+#mgrApp .ghost{background:none;border:1px solid var(--line);border-radius:10px;padding:7px 12px;color:var(--dim)}
+#mgrApp .ghost:hover{color:var(--text);border-color:var(--dim)}
+#mgrApp h2{font-size:13px;font-weight:600;color:var(--dim);margin:26px 0 10px;text-align:left;letter-spacing:.3px}
+#mgrApp .note{margin:14px 0 0;padding:9px 12px;border:1px dashed var(--line);border-radius:10px;color:var(--dim);font-size:12.5px}
+#mgrApp .menu{display:grid;gap:14px;margin-top:22px}
+#mgrApp .card-btn{display:block;width:100%;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:20px 18px;border-left:4px solid var(--blue)}
+#mgrApp .card-btn.bs{border-left-color:var(--gold)}
+#mgrApp .card-btn:hover{background:var(--raised)}
+#mgrApp .card-btn .t{font-size:19px;font-weight:700}
+#mgrApp .card-btn .s{color:var(--dim);font-size:13.5px;margin-top:4px}
+#mgrApp .panel{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px}
+#mgrApp .row{display:grid;grid-template-columns:1fr 140px;gap:10px;align-items:center;padding:7px 0}
+#mgrApp .row+.row{border-top:1px solid var(--line)}
+#mgrApp .row label{color:var(--text)}
+#mgrApp .row .hint{display:block;color:var(--faint);font-size:12px}
+#mgrApp .money{position:relative}
+#mgrApp .money::before{content:"₹";position:absolute;left:11px;top:50%;transform:translateY(-50%);color:var(--faint);font-family:var(--num);pointer-events:none}
+#mgrApp input,
+#mgrApp select{font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:9px 10px;width:100%;min-width:0}
+#mgrApp input:focus,
+#mgrApp select:focus{outline:2px solid var(--gold);outline-offset:1px}
+#mgrApp .money input{padding-left:24px;text-align:right;font-family:var(--num)}
+#mgrApp .top-fields{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#mgrApp .top-fields label{display:block;color:var(--dim);font-size:12px;margin-bottom:4px}
+#mgrApp .sum{display:flex;justify-content:space-between;padding-top:10px;margin-top:6px;border-top:1px solid var(--line);font-weight:600}
+#mgrApp .sum span:last-child{font-family:var(--num)}
+#mgrApp .exp{display:grid;grid-template-columns:1fr 92px 120px 32px;gap:8px;align-items:center;padding:7px 0}
+#mgrApp .exp+.exp{border-top:1px solid var(--line)}
+#mgrApp .exp .money input{padding-left:22px}
+#mgrApp .x{background:none;border:none;color:var(--faint);font-size:20px;line-height:1;padding:4px}
+#mgrApp .x:hover{color:var(--alert)}
+#mgrApp .add{margin-top:8px;background:none;border:1px dashed var(--line);border-radius:10px;padding:9px;width:100%;color:var(--dim)}
+#mgrApp .add:hover{color:var(--text);border-color:var(--dim)}
+#mgrApp .count{display:grid;grid-template-columns:repeat(2,1fr);gap:8px 14px}
+#mgrApp .cc{display:grid;grid-template-columns:54px 1fr 78px;gap:8px;align-items:center}
+#mgrApp .cc span.d{font-family:var(--num);color:var(--dim)}
+#mgrApp .cc input{text-align:center;font-family:var(--num);padding:7px 6px}
+#mgrApp .cc span.v{font-family:var(--num);font-size:12.5px;color:var(--faint);text-align:right}
+#mgrApp .tally{margin-top:26px;border:1px solid var(--line);border-radius:14px;background:var(--surface);overflow:hidden}
+#mgrApp .tally .line{display:flex;justify-content:space-between;gap:10px;padding:10px 14px}
+#mgrApp .tally .line+.line{border-top:1px solid var(--line)}
+#mgrApp .tally .line span:first-child{color:var(--dim)}
+#mgrApp .tally .line span:last-child{font-family:var(--num)}
+#mgrApp .tally .line.strong span{color:var(--text);font-weight:600}
+#mgrApp .verdict{padding:16px 14px;text-align:center;border-top:1px solid var(--line)}
+#mgrApp .verdict .big{font-family:var(--num);font-size:30px;font-weight:600}
+#mgrApp .verdict .lbl{font-size:13px;margin-top:2px}
+#mgrApp .verdict.ok{background:var(--ok-dim);color:var(--ok)}
+#mgrApp .verdict.over{background:var(--blue-dim);color:var(--blue)}
+#mgrApp .verdict.short{background:var(--alert-dim);color:var(--alert)}
+#mgrApp .verdict.idle{background:var(--raised);color:var(--dim)}
+#mgrApp .meter{padding:10px 14px;border-top:1px solid var(--line);font-size:13px;color:var(--dim);display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+#mgrApp .meter b{font-family:var(--num);font-weight:500;color:var(--text)}
+#mgrApp .actions{display:grid;grid-template-columns:1fr 2fr;gap:10px;margin-top:18px}
+#mgrApp .primary{background:var(--gold);color:#1a1405;border:none;border-radius:12px;padding:14px;font-weight:700}
+#mgrApp .primary:hover{filter:brightness(1.08)}
+#mgrApp .secondary{background:none;border:1px solid var(--line);border-radius:12px;padding:14px;color:var(--dim)}
+#mgrApp .toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ok);color:#06231b;padding:11px 18px;border-radius:12px;font-weight:600;max-width:calc(100% - 32px);text-align:center}
+#mgrApp .pill{display:inline-block;font-size:11.5px;border:1px solid var(--line);border-radius:999px;padding:2px 8px;color:var(--dim);margin-left:6px;vertical-align:middle}
+#mgrApp input.bad{border-color:var(--alert);outline:2px solid var(--alert);outline-offset:1px}
+#mgrApp .errmsg{color:var(--alert);font-size:12.5px;margin-top:5px}
+#mgrApp .exp.oth{grid-template-columns:1fr 120px 32px}
+#mgrApp .test{padding-bottom:12px;border-bottom:1px solid var(--line)}
+#mgrApp .test-head{font-weight:600;margin-bottom:2px}
+#mgrApp .test-sub{color:var(--faint);font-size:12px;margin-bottom:8px}
+#mgrApp .tf{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-top:8px}
+#mgrApp .tf-top{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+#mgrApp .tf-val{font-family:var(--num);color:var(--dim)}
+#mgrApp .tf-in{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px}
+#mgrApp .tf-in label{display:block;color:var(--dim);font-size:12px;margin-bottom:3px}
+#mgrApp .tf-in input{font-family:var(--num);text-align:right}
+#mgrApp .tf[data-f="petrol"]{border-left:3px solid var(--gold)}
+#mgrApp .tf[data-f="diesel"]{border-left:3px solid var(--blue)}
+@media (max-width:440px){#mgrApp .exp{grid-template-columns:1fr 84px 104px 28px}#mgrApp .exp.oth{grid-template-columns:1fr 104px 28px}#mgrApp .count{grid-template-columns:1fr}}
+#mgrApp .step{border:1px solid var(--line);border-radius:14px;background:var(--surface);margin-top:14px;overflow:hidden}
+#mgrApp .step.open{border-color:var(--gold)}
+#mgrApp .step.locked{opacity:.55}
+#mgrApp .st-head{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:none;border:none;padding:14px;color:var(--text)}
+#mgrApp .st-head:disabled{cursor:not-allowed}
+#mgrApp .num{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--raised);border:1px solid var(--line);font-weight:700}
+#mgrApp .step.done .num{background:var(--ok);border-color:var(--ok);color:#06231b}
+#mgrApp .st-t{display:block;font-weight:700;font-size:16.5px}
+#mgrApp .st-s{display:block;font-size:12.5px;color:var(--dim);font-weight:400;margin-top:1px}
+#mgrApp .st-body{padding:0 14px 18px}
+#mgrApp .st-body>div>h2:first-child{margin-top:8px}
+#mgrApp .next{margin-top:14px;width:100%}
+#mgrApp select.bad{border-color:var(--alert);outline:2px solid var(--alert);outline-offset:1px}
+#mgrApp .linkrow{font-size:12.5px;color:var(--dim);margin-top:8px}
+#mgrApp .linkbtn{background:none;border:none;color:var(--gold);text-decoration:underline;padding:0;font-size:inherit}
+#mgrApp .chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 8px}
+#mgrApp .chip{border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:6px 12px;font-size:13px;color:var(--text)}
+#mgrApp .chip:hover{border-color:var(--gold)}
+#mgrApp .crsum{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:18px}
+#mgrApp .crsum>div{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px}
+#mgrApp .crsum small{display:block;color:var(--dim);font-size:12px}
+#mgrApp .crsum b{font-family:var(--num);font-size:18px}
+#mgrApp .crrow{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:13px 14px;margin-top:8px}
+#mgrApp .crrow:hover{border-color:var(--gold)}
+#mgrApp .crrow .n{font-weight:600}
+#mgrApp .crrow .l{display:block;color:var(--faint);font-size:12px;font-weight:400}
+#mgrApp .crrow .b{font-family:var(--num);font-weight:600}
+#mgrApp .crrow .b.owe{color:var(--alert)}
+#mgrApp .crrow .b.clear{color:var(--ok)}
+#mgrApp .ledger{margin-top:8px;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--surface)}
+#mgrApp .lg{display:grid;grid-template-columns:1.1fr 1fr 1fr 1.1fr;gap:6px;padding:9px 12px;font-size:13px;align-items:center}
+#mgrApp .lg+.lg{border-top:1px solid var(--line)}
+#mgrApp .lg.h{color:var(--dim);font-size:12px;background:var(--raised)}
+#mgrApp .lg span:not(:first-child){text-align:right;font-family:var(--num)}
+#mgrApp .lg.h span{font-family:var(--ui)}
+#mgrApp .lg small{display:block;color:var(--faint);font-size:11.5px;font-family:var(--ui)}
+#mgrApp .clearrow{margin-top:26px;display:flex;justify-content:center}
+#mgrApp #results{margin-top:8px}

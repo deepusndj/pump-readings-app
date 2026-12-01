@@ -53,6 +53,19 @@ DEFAULT_RATES = {
 }
 DEFAULT_TARGETS = {"petrol": 1150, "diesel": 1250}
 
+# Starting lists for the Manager > Balance sheet feature (editable in the app afterwards).
+BS_CREDITOR_SEED = [
+    "Appachan Thaliyadil", "Prajeesh - Krishna Travels", "Plywood Company", "Lakshmi Gas Chorkala",
+    "Happy (JCB)", "Babu Pallippuram", "Thiruvathira Jijith HI", "Kannan JCB", "Amma Maria Benny",
+    "Harekrishna (Unnikrishnan)", "Deepak Travellers", "MDUPS", "Friends", "Punnathra Fuels",
+    "Deepu P.D (Durga)", "Maria Jithu",
+]
+BS_EXPENSE_SEED = ["Electricity", "Tea", "Generator Diesel", "Donation", "Haritha Sena",
+                   "Chitty Daily Collection", "Drinking Water", "Driver Bata", "Stationery",
+                   "Cleaning Charge", "Cleaning Materials"]
+BS_STAFF_SEED = ["Vishnu Manager", "Lithin", "Bijimol", "Sunitha Vinu", "Suni Saji", "Jagada",
+                 "Rajasree", "Ashin"]
+
 
 def q(sql):
     """Translate '?' placeholders to '%s' for Postgres; pass through for SQLite."""
@@ -131,6 +144,36 @@ def init_db():
         if cur.fetchone() is None:
             cur.execute(q("INSERT INTO settings (key, value_json) VALUES (?, ?)"),
                         ("targets", json.dumps(DEFAULT_TARGETS)))
+        # Manager "Balance sheet": one record per date + shift, creditors list.
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS balance_shifts (
+                date TEXT NOT NULL,
+                shift TEXT NOT NULL,
+                data_json TEXT NOT NULL,
+                updated_at TEXT,
+                PRIMARY KEY (date, shift)
+            )
+        """)
+        cur.execute(f"""
+            CREATE TABLE IF NOT EXISTS creditors (
+                id {pk_type},
+                name TEXT NOT NULL,
+                name_key TEXT NOT NULL UNIQUE,
+                opening {real_type} NOT NULL DEFAULT 0
+            )
+        """)
+        # One-time seeds (flagged in settings so deleting a seeded name never brings it back).
+        cur.execute(q("SELECT key FROM settings WHERE key = ?"), ("bs_seeded",))
+        if cur.fetchone() is None:
+            for n in BS_CREDITOR_SEED:
+                cur.execute(q("INSERT INTO creditors (name, name_key, opening) VALUES (?, ?, 0)"),
+                            (n, n.lower()))
+            cur.execute(q("INSERT INTO settings (key, value_json) VALUES (?, ?)"),
+                        ("bs_names", json.dumps({"exp": BS_EXPENSE_SEED, "staff": BS_STAFF_SEED})))
+            cur.execute(q("INSERT INTO settings (key, value_json) VALUES (?, ?)"),
+                        ("bs_test_rates", json.dumps([])))
+            cur.execute(q("INSERT INTO settings (key, value_json) VALUES (?, ?)"),
+                        ("bs_seeded", json.dumps(True)))
         if IS_PG:
             conn.commit()
 
@@ -349,12 +392,83 @@ def get_setting(key, default):
         return json.loads(row["value_json"])
 
 
+def get_list_setting(key):
+    with get_conn() as conn:
+        row = _execute(conn, "SELECT value_json FROM settings WHERE key = ?", (key,)).fetchone()
+        return json.loads(row["value_json"]) if row else []
+
+
 def set_setting(key, value):
     with get_conn() as conn:
         _execute(conn, """
             INSERT INTO settings (key, value_json) VALUES (?, ?)
             ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json
         """, (key, json.dumps(value)))
+
+
+# ---------- manager balance sheet ----------
+
+def bs_get_shift(date, shift):
+    with get_conn() as conn:
+        row = _execute(conn, "SELECT data_json, updated_at FROM balance_shifts WHERE date = ? AND shift = ?",
+                       (date, shift)).fetchone()
+        if row is None:
+            return None
+        return {"date": date, "shift": shift, "data": json.loads(row["data_json"]), "updatedAt": row["updated_at"]}
+
+
+def bs_list_shifts(date=None):
+    sql = "SELECT date, shift, data_json, updated_at FROM balance_shifts"
+    params = []
+    if date:
+        sql += " WHERE date = ?"
+        params.append(date)
+    sql += " ORDER BY date, shift"
+    with get_conn() as conn:
+        rows = _execute(conn, sql, params).fetchall()
+        return [{"date": r["date"], "shift": r["shift"], "data": json.loads(r["data_json"]),
+                 "updatedAt": r["updated_at"]} for r in rows]
+
+
+def bs_put_shift(date, shift, data, updated_at):
+    with get_conn() as conn:
+        _execute(conn, """
+            INSERT INTO balance_shifts (date, shift, data_json, updated_at) VALUES (?, ?, ?, ?)
+            ON CONFLICT(date, shift) DO UPDATE SET
+                data_json=excluded.data_json, updated_at=excluded.updated_at
+        """, (date, shift, json.dumps(data), updated_at))
+
+
+def bs_delete_shift(date, shift):
+    with get_conn() as conn:
+        _execute(conn, "DELETE FROM balance_shifts WHERE date = ? AND shift = ?", (date, shift))
+
+
+def bs_list_creditors():
+    with get_conn() as conn:
+        rows = _execute(conn, "SELECT id, name, opening FROM creditors ORDER BY name_key").fetchall()
+        return [{"id": r["id"], "name": r["name"], "opening": float(r["opening"] or 0)} for r in rows]
+
+
+def bs_add_creditor(name, opening):
+    """Returns the new creditor dict, or None when the name already exists."""
+    key = name.lower()
+    with get_conn() as conn:
+        if _execute(conn, "SELECT id FROM creditors WHERE name_key = ?", (key,)).fetchone():
+            return None
+        _execute(conn, "INSERT INTO creditors (name, name_key, opening) VALUES (?, ?, ?)", (name, key, opening))
+        row = _execute(conn, "SELECT id, name, opening FROM creditors WHERE name_key = ?", (key,)).fetchone()
+        return {"id": row["id"], "name": row["name"], "opening": float(row["opening"] or 0)}
+
+
+def bs_set_creditor_opening(cid, opening):
+    with get_conn() as conn:
+        _execute(conn, "UPDATE creditors SET opening = ? WHERE id = ?", (opening, cid))
+
+
+def bs_delete_creditor(cid):
+    with get_conn() as conn:
+        _execute(conn, "DELETE FROM creditors WHERE id = ?", (cid,))
 
 
 # ---------- backups ----------
@@ -371,6 +485,10 @@ def build_full_snapshot():
             "rates": get_setting("rates", DEFAULT_RATES),
             "targets": get_setting("targets", DEFAULT_TARGETS),
         },
+        "balanceShifts": bs_list_shifts(),
+        "creditors": bs_list_creditors(),
+        "balanceNames": get_setting("bs_names", {"exp": [], "staff": []}),
+        "balanceTestRates": get_list_setting("bs_test_rates"),
     }
 
 
