@@ -751,7 +751,7 @@ async def no_stale_frontend(request, call_next):
     return resp
 
 
-# Frontend build: 2026-12-01a (Manager: balance sheet + creditors). Touch this line when only
+# Frontend build: 2026-12-02b (owner table copy/paste). Touch this line when only
 # frontend files change, so Render (rootDir: backend) still redeploys.
 FRONTEND_DIR = os.path.join(os.path.dirname(__file__), "..", "frontend")
 if os.path.isdir(FRONTEND_DIR):
