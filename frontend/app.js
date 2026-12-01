@@ -124,7 +124,7 @@ async function getRates() {
     ratesCache = null;
   }
   if (!ratesCache) {
-    ratesCache = { petrol: 110, diesel: 99, marginPetrol: 2.75, marginDiesel: 2.22, petrolDepreciation: 0.24, purchaseCostPetrol: 107.25, purchaseCostDiesel: 96.78 };
+    ratesCache = { petrol: 110, diesel: 99, marginPetrol: 3.6, marginDiesel: 2.5, petrolDepreciation: 0.24, purchaseCostPetrol: 107.25, purchaseCostDiesel: 96.78 };
   }
   return ratesCache;
 }
@@ -1590,7 +1590,7 @@ async function rangeFigures(from, to) {
       if (it.category !== 'Fuel Purchase') operatingCost += (it.amount || 0);
     });
   });
-  const marginP = rates.marginPetrol ?? 2.75, marginD = rates.marginDiesel ?? 2.22;
+  const marginP = rates.marginPetrol ?? 3.6, marginD = rates.marginDiesel ?? 2.5;
   const netProfit = (petrolL * marginP + dieselL * marginD) - operatingCost;
   return { petrolL, dieselL, revenue, operatingCost, netProfit };
 }
@@ -1624,7 +1624,7 @@ async function monthlyFigures(monKey) {
     });
   });
 
-  const marginP = rates.marginPetrol ?? 2.75, marginD = rates.marginDiesel ?? 2.22;
+  const marginP = rates.marginPetrol ?? 3.6, marginD = rates.marginDiesel ?? 2.5;
   const fuelGrossProfit = petrolL * marginP + dieselL * marginD;
   const profit = fuelGrossProfit - operatingCost;
   const dep = rates.petrolDepreciation ?? 0.24;
@@ -1691,7 +1691,7 @@ async function drawAnalysisOverview() {
       <div class="kpi-card"><div class="k-label">Fuel purchases (ref.)</div><div class="k-value">₹${fmt(fig.fuelPurchaseCost)}</div></div>
       <div class="kpi-card profit ${fig.profit < 0 ? 'negative' : ''}" style="grid-column:1/3"><div class="k-label">Net profit</div><div class="k-value">₹${fmt(fig.profit)}</div></div>
     </div>
-    <div class="analysis-note">Fuel gross profit = ${fmt(fig.petrolL)} L petrol × ₹${rates.marginPetrol ?? 2.75}/L + ${fmt(fig.dieselL)} L diesel × ₹${rates.marginDiesel ?? 2.22}/L — your known per-litre margin, which already nets out wholesale fuel cost. Net profit subtracts day-to-day operating expenses only (fuel purchase cost is <b>not</b> subtracted again — it's already inside the margin). Revenue uses the actual selling rate on each day, which has changed a few times historically. Petrol evaporation loss (${Math.round((rates.petrolDepreciation ?? 0.24) * 100)}% ≈ ${fmt(fig.petrolEvaporationLossL)} L) is shown for stock tracking only and does not affect profit.</div>
+    <div class="analysis-note">Fuel gross profit = ${fmt(fig.petrolL)} L petrol × ₹${rates.marginPetrol ?? 3.6}/L + ${fmt(fig.dieselL)} L diesel × ₹${rates.marginDiesel ?? 2.5}/L — your known per-litre margin, which already nets out wholesale fuel cost. Net profit subtracts day-to-day operating expenses only (fuel purchase cost is <b>not</b> subtracted again — it's already inside the margin). Revenue uses the actual selling rate on each day, which has changed a few times historically. Petrol evaporation loss (${Math.round((rates.petrolDepreciation ?? 0.24) * 100)}% ≈ ${fmt(fig.petrolEvaporationLossL)} L) is shown for stock tracking only and does not affect profit.</div>
     <div class="chart-card">
       <h4>Daily litres this month — petrol / diesel</h4>
       ${dailyChart}
@@ -1703,8 +1703,8 @@ async function drawAnalysisOverview() {
     <div class="rate-editor">
       <h4>Per-litre margin &amp; reference figures</h4>
       <div class="rate-row">
-        <div class="rate-field"><label>Petrol margin ₹/L</label><input type="number" step="0.01" id="marginP" value="${rates.marginPetrol ?? 2.75}"></div>
-        <div class="rate-field"><label>Diesel margin ₹/L</label><input type="number" step="0.01" id="marginD" value="${rates.marginDiesel ?? 2.22}"></div>
+        <div class="rate-field"><label>Petrol margin ₹/L</label><input type="number" step="0.01" id="marginP" value="${rates.marginPetrol ?? 3.6}"></div>
+        <div class="rate-field"><label>Diesel margin ₹/L</label><input type="number" step="0.01" id="marginD" value="${rates.marginDiesel ?? 2.5}"></div>
       </div>
       <div class="rate-row" style="margin-top:10px;">
         <div class="rate-field"><label>Petrol purchase cost ₹/L</label><input type="number" step="0.01" id="purchaseCostP" value="${rates.purchaseCostPetrol}"></div>

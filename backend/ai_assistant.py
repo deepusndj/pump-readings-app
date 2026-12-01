@@ -332,8 +332,8 @@ def monthly_figures(month_key, rates, targets):
         for it in (c.get("items") or []):
             if it.get("category") != "Fuel Purchase":
                 operating_cost += it.get("amount") or 0
-    margin_p = rates.get("marginPetrol", 2.75)
-    margin_d = rates.get("marginDiesel", 2.22)
+    margin_p = rates.get("marginPetrol", 3.6)
+    margin_d = rates.get("marginDiesel", 2.5)
     fuel_profit = petrol_l * margin_p + diesel_l * margin_d
     return {
         "petrolL": petrol_l, "dieselL": diesel_l, "revenue": revenue,
@@ -344,8 +344,8 @@ def monthly_figures(month_key, rates, targets):
 def build_ai_snapshot():
     rates = get_rates()
     targets = get_targets()
-    margin_p = rates.get("marginPetrol", 2.75)
-    margin_d = rates.get("marginDiesel", 2.22)
+    margin_p = rates.get("marginPetrol", 3.6)
+    margin_d = rates.get("marginDiesel", 2.5)
 
     cutoff = days_ago(90)
     readings = [r for r in db.list_readings(None, None, 1000) if r["date"] >= cutoff]
@@ -433,8 +433,8 @@ def sum_range(start, end):
 
 
 def summarize_date_window(dates, readings_by_date, cost_by_date, rates):
-    margin_p = rates.get("marginPetrol", 2.75)
-    margin_d = rates.get("marginDiesel", 2.22)
+    margin_p = rates.get("marginPetrol", 3.6)
+    margin_d = rates.get("marginDiesel", 2.5)
     today = today_str()
     petrol_l = diesel_l = revenue = cost = 0.0
     days_with_entry = 0

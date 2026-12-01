@@ -45,8 +45,8 @@ DB_PATH = os.environ.get("PUMP_DB_PATH", os.path.join(os.path.dirname(__file__),
 DEFAULT_RATES = {
     "petrol": 110.0,
     "diesel": 99.0,
-    "marginPetrol": 2.75,
-    "marginDiesel": 2.22,
+    "marginPetrol": 3.6,
+    "marginDiesel": 2.5,
     "petrolDepreciation": 0.24,
     "purchaseCostPetrol": 107.25,
     "purchaseCostDiesel": 96.78,
@@ -174,6 +174,22 @@ def init_db():
                         ("bs_test_rates", json.dumps([])))
             cur.execute(q("INSERT INTO settings (key, value_json) VALUES (?, ?)"),
                         ("bs_seeded", json.dumps(True)))
+        # One-time: owner set the fuel margins to 3.6 (petrol) and 2.5 (diesel) per litre, 2026-12-02.
+        # Flagged so a later change made in the Analysis page is never overwritten.
+        cur.execute(q("SELECT key FROM settings WHERE key = ?"), ("margin_2026_12",))
+        if cur.fetchone() is None:
+            cur.execute(q("SELECT value_json FROM settings WHERE key = ?"), ("rates",))
+            row = cur.fetchone()
+            raw = (row["value_json"] if IS_PG else row[0]) if row else None
+            cur_rates = dict(DEFAULT_RATES)
+            if raw:
+                try: cur_rates.update(json.loads(raw))
+                except Exception: pass
+            cur_rates["marginPetrol"] = 3.6
+            cur_rates["marginDiesel"] = 2.5
+            cur.execute(q("UPDATE settings SET value_json = ? WHERE key = ?"), (json.dumps(cur_rates), "rates"))
+            cur.execute(q("INSERT INTO settings (key, value_json) VALUES (?, ?)"),
+                        ("margin_2026_12", json.dumps(True)))
         if IS_PG:
             conn.commit()
 
