@@ -59,12 +59,27 @@
   var VIEW = 'menu', cameFromSheet = false;
   var loadToken = 0;
 
-  async function loadConfig() {
-    var c = await call('GET', '/config');
+  async function loadConfig(skipDate, skipShift) {
+    var c = await call('GET', '/config' + (skipDate && skipShift ? '?exclude_date=' + encodeURIComponent(skipDate) + '&exclude_shift=' + encodeURIComponent(skipShift) : ''));
+    applyConfig(c);
+  }
+  function applyConfig(c) {
     creditors = c.creditors || [];
     expNames = c.expenseNames || [];
     staffNames = c.staffNames || [];
+    lenders = c.lenders || [];
   }
+  var lenders = [];   // [{name, owing}] from the server; owing leaves out the shift being edited
+  function lenderNames() {
+    var names = lenders.map(function (l) { return l.name; }), seen = {};
+    names.forEach(function (n) { seen[n.toLowerCase()] = 1; });
+    borrows.querySelectorAll('.exp').forEach(function (r) {   // a lender typed in this sheet is offered at once
+      var n = r.querySelector('.b-d').value.trim().replace(/\s+/g, ' '), a = num(r.querySelector('.b-a').value);
+      if (n && a > 0 && !seen[n.toLowerCase()]) { seen[n.toLowerCase()] = 1; names.push(n); }
+    });
+    return names;
+  }
+  function validLend(v) { v = String(v || '').trim().toLowerCase(); return !!v && lenderNames().some(function (n) { return n.toLowerCase() === v; }); }
   function crNames() { return creditors.map(function (c) { return c.name; }); }
   function validCr(v) {
     v = String(v || '').trim().toLowerCase();
@@ -72,10 +87,10 @@
   }
 
   /* ---------------- views ---------------- */
-  var TITLES = { menu: ['Manager', 'Choose an option'], sheet: ['Manager', 'Balance sheet'], cred: ['Manager', 'Creditors accounts'] };
+  var TITLES = { menu: ['Manager', 'Choose an option'], sheet: ['Manager', 'Balance sheet'], cred: ['Manager', 'Creditors accounts'], borr: ['Manager', 'Borrowings'] };
   function show(which) {
     if (VIEW === 'sheet' && which !== 'sheet') flush();
-    ['menu', 'sheet', 'cred'].forEach(function (k) { $(k).hidden = (k !== which); });
+    ['menu', 'sheet', 'cred', 'borr'].forEach(function (k) { $(k).hidden = (k !== which); });
     VIEW = which;
     $('backBtn').innerHTML = which === 'menu' ? '&larr; Switch' : (which === 'cred' && cameFromSheet ? '&larr; Balance sheet' : '&larr; Manager');
     $('hTitle').textContent = TITLES[which][0];
@@ -104,6 +119,7 @@
   };
   $('mgrBs').onclick = function () { openSheet(); };
   $('mgrCr').onclick = function () { cameFromSheet = false; openCred(); };
+  $('mgrBr').onclick = function () { cameFromSheet = false; openBorr(); };
 
   async function openSheet() {
     show('sheet');
@@ -118,7 +134,7 @@
   var cbInput = null, cbActive = -1, cbItems = [], cbSkip = false, cbTimer = null, synth = false;
   function cbNamesFor(inp) {
     var k = inp.getAttribute('data-pick');
-    var l = k === 'exp' ? expNames : k === 'staff' ? staffNames : crNames();
+    var l = k === 'lend' ? lenderNames() : k === 'exp' ? expNames : k === 'staff' ? staffNames : crNames();
     return l.slice().sort(function (a, b) { return a.localeCompare(b); });
   }
   function cbClose() { cbList.hidden = true; cbActive = -1; }
@@ -131,7 +147,7 @@
   }
   function cbPick(n) {
     var inp = cbInput; cbSkip = true; inp.value = n; inp.dispatchEvent(new Event('input', { bubbles: true })); cbSkip = false; cbClose();
-    var a = inp.closest('.exp').querySelector('.a-a,.rp-a,.e-a,.s-a'); if (a) a.focus();
+    var a = inp.closest('.exp').querySelector('.a-a,.rp-a,.e-a,.s-a,.rt-a,.b-a'); if (a) a.focus();
   }
   function cbRender() {
     var q = cbInput.value.trim().toLowerCase(), all = cbNamesFor(cbInput);
@@ -142,9 +158,13 @@
       var b = document.createElement('button'); b.type = 'button'; b.className = 'cb-item' + (i === cbActive ? ' on' : ''); b.textContent = n;
       b.onmousedown = function (e) { e.preventDefault(); }; b.onclick = function () { cbPick(n); }; cbList.appendChild(b);
     });
-    if (!cbItems.length && !cbInput.hasAttribute('data-cr')) { cbClose(); return; }
+    if (!cbItems.length && !cbInput.hasAttribute('data-cr') && !cbInput.hasAttribute('data-lend')) { cbClose(); return; }
     if (!cbItems.length) {
       var d = document.createElement('div'); d.className = 'cb-none';
+      if (cbInput.hasAttribute('data-lend')) {
+        d.textContent = q ? 'No lender matches “' + cbInput.value.trim() + '”.' : 'No borrowings to return yet. Borrowed money you save in a balance sheet appears here.';
+        cbList.appendChild(d); cbPos(); return;
+      }
       d.textContent = q ? 'No creditor matches “' + cbInput.value.trim() + '”.' : 'No creditors yet.'; cbList.appendChild(d);
       var b2 = document.createElement('button'); b2.type = 'button'; b2.className = 'cb-item cb-add'; b2.textContent = '+ Add new creditor';
       var typed = cbInput.value.trim(); b2.onmousedown = function (e) { e.preventDefault(); };
@@ -180,6 +200,67 @@
     else if (e.key === 'Escape') cbClose();
   });
   window.addEventListener('scroll', cbPos, true); window.addEventListener('resize', cbPos);
+
+
+  /* ---------------- borrowings ---------------- */
+  var brLedgers = [], brSel = null, brFilter = 'owing';
+  async function openBorr() {
+    brSel = null; show('borr');
+    $('brList').hidden = false; $('brDetail').hidden = true;
+    try { await refreshBorr(); } catch (e) { toast('Could not load borrowings. Check the connection.', true); }
+  }
+  async function refreshBorr() {
+    var r = await call('GET', '/borrowings');
+    brLedgers = r.lenders || [];
+    renderBorr();
+  }
+  function renderBorr() {
+    var q = $('br_search').value.trim().toLowerCase(), total = 0, cnt = 0;
+    brLedgers.forEach(function (c) { if (c.owing > 0.004) { total += c.owing; cnt++; } });
+    $('br_total').textContent = fmt(total); $('br_count').textContent = cnt;
+    [].forEach.call($('br_filter').children, function (b) {
+      var on = b.dataset.f === brFilter;
+      b.style.borderColor = on ? 'var(--gold)' : 'var(--line)'; b.style.background = on ? 'var(--raised)' : 'var(--bg)';
+      b.style.color = on ? 'var(--text)' : 'var(--dim)'; b.style.fontWeight = on ? '600' : '400';
+    });
+    var box = $('br_rows'); box.innerHTML = '';
+    brLedgers.filter(function (c) {
+      if (q && c.name.toLowerCase().indexOf(q) < 0) return false;
+      var settled = c.owing <= 0.004; return brFilter === 'all' || (brFilter === 'owing' ? !settled : settled);
+    }).forEach(function (c) {
+      var last = c.entries.length ? c.entries[c.entries.length - 1].date : '', settled = c.owing <= 0.004;
+      var b = document.createElement('button'); b.className = 'crrow';
+      b.innerHTML = '<span><span class="n"></span><span class="l"></span></span><span class="b"></span>';
+      b.querySelector('.n').textContent = c.name;
+      b.querySelector('.l').textContent = 'Borrowed ' + fmt(c.borrowed) + ' · returned ' + fmt(c.returned) + (last ? ' · last ' + dshort(last) : '');
+      var bb = b.querySelector('.b'); bb.className = 'b ' + (settled ? 'clear' : 'owe');
+      bb.textContent = settled ? (c.owing < -0.004 ? 'Over-returned ' + fmt(-c.owing) : (c.entries.length ? 'Returned' : 'No entries')) : fmt(c.owing);
+      b.onclick = function () { brSel = c.name.toLowerCase(); showBorr(); }; box.appendChild(b);
+    });
+    if (!box.children.length) { var p = document.createElement('p'); p.className = 'note'; p.textContent = q ? 'No lender found.' : brFilter === 'owing' ? 'Nothing is waiting to be returned.' : 'Nothing here yet.'; box.appendChild(p); }
+    if (brSel != null) showBorr();
+  }
+  function showBorr() {
+    var c = brLedgers.filter(function (x) { return x.name.toLowerCase() === brSel; })[0];
+    if (!c) { brSel = null; $('brList').hidden = false; $('brDetail').hidden = true; return; }
+    $('brList').hidden = true; $('brDetail').hidden = false;
+    $('bd_name').textContent = c.name; $('bd_in').textContent = fmt(c.borrowed); $('bd_out').textContent = fmt(c.returned);
+    $('bd_owe').textContent = c.owing > 0.004 ? fmt(c.owing) : (c.owing < -0.004 ? 'Over-returned ' + fmt(-c.owing) : 'Returned in full');
+    var L = $('bd_ledger');
+    L.innerHTML = '<div class="lg h"><span>Date</span><span>Borrowed</span><span>Returned</span><span>Balance</span></div>';
+    var bal = 0;
+    c.entries.forEach(function (e) {
+      bal += (e.type === 'in' ? e.amount : -e.amount);
+      var r = document.createElement('div'); r.className = 'lg'; r.innerHTML = '<span></span><span></span><span></span><span></span>';
+      var s = r.children; s[0].textContent = dshort(e.date);
+      var sm = document.createElement('small'); sm.textContent = e.shift; s[0].appendChild(sm);
+      s[1].textContent = e.type === 'in' ? fmt(e.amount) : ''; s[2].textContent = e.type === 'out' ? fmt(e.amount) : '';
+      s[3].textContent = fmt(bal); L.appendChild(r);
+    });
+  }
+  $('brBack').onclick = function () { brSel = null; $('brList').hidden = false; $('brDetail').hidden = true; renderBorr(); };
+  $('br_search').addEventListener('input', renderBorr);
+  $('br_filter').addEventListener('click', function (e) { var b = e.target.closest('.chip'); if (!b) return; brFilter = b.dataset.f; renderBorr(); });
 
   /* ---------------- creditors accounts ---------------- */
   var ledgers = [], crSel = null, openTimer = null;
@@ -285,7 +366,7 @@
   document.querySelectorAll('#mgrApp [data-newcr]').forEach(function (b) { b.onclick = function () { gotoAddCreditor(''); }; });
 
   /* ---------------- dynamic rows ---------------- */
-  var accs = $('accs'), borrows = $('borrows'), oths = $('oths'), exps = $('exps'), sals = $('sals'), osale = $('osale'), reps = $('reps');
+  var accs = $('accs'), borrows = $('borrows'), rets = $('rets'), oths = $('oths'), exps = $('exps'), sals = $('sals'), osale = $('osale'), reps = $('reps');
   function row(box, cls, html, fill) {
     var r = document.createElement('div'); r.className = cls; r.innerHTML = html; fill(r);
     r.querySelector('.x').onclick = function () { r.remove(); if (!box.children.length) box._add(); edited(); };
@@ -293,8 +374,10 @@
   }
   var AMT = '<div class="money"><input class="@" inputmode="decimal" placeholder="0.00" aria-label="Amount"></div>';
   function addAcc(n, a) { row(accs, 'exp oth', '<input class="a-d" data-cr placeholder="Type or pick a creditor" autocomplete="off" aria-label="Creditor">' + AMT.replace('@', 'a-a') + '<button class="x" aria-label="Remove creditor" title="Remove">&times;</button>', function (r) { r.querySelector('.a-d').value = n || ''; r.querySelector('.a-a').value = a || ''; }); }
-  function addBorrow(d, a) { row(borrows, 'exp oth', '<input class="b-d" placeholder="Where is it from? (required)" autocomplete="off" aria-label="Where the borrowed money is from"><div class="money"><input class="b-a" data-recv inputmode="decimal" placeholder="0.00" aria-label="Borrowed amount"></div><button class="x" aria-label="Remove row" title="Remove">&times;</button>', function (r) { r.querySelector('.b-d').value = d || ''; r.querySelector('.b-a').value = a || ''; }); }
+  function addBorrow(d, a) { row(borrows, 'exp oth', '<input class="b-d" data-pick="lend" placeholder="Who is it from? Pick or type a new name" autocomplete="off" aria-label="Who the borrowed money is from"><div class="money"><input class="b-a" data-recv inputmode="decimal" placeholder="0.00" aria-label="Borrowed amount"></div><button class="x" aria-label="Remove row" title="Remove">&times;</button>', function (r) { r.querySelector('.b-d').value = d || ''; r.querySelector('.b-a').value = a || ''; }); }
   function addOth(d, a) { row(oths, 'exp oth', '<input class="o-d" placeholder="Details (required)" aria-label="Details"><div class="money"><input class="o-a" data-recv inputmode="decimal" placeholder="0.00" aria-label="Amount"></div><button class="x" aria-label="Remove row" title="Remove">&times;</button>', function (r) { r.querySelector('.o-d').value = d || ''; r.querySelector('.o-a').value = a || ''; }); }
+  function addRet(n, a) { return row(rets, 'exp oth', '<input class="rt-d" data-pick="lend" data-lend placeholder="Pick who it is returned to" autocomplete="off" aria-label="Lender">' + AMT.replace('@', 'rt-a') + '<button class="x" aria-label="Remove return" title="Remove">&times;</button>', function (r) { r.querySelector('.rt-d').value = n || ''; r.querySelector('.rt-a').value = a || ''; }); }
+  rets._add = addRet; $('addRet').onclick = function () { addRet(); rets.lastChild.querySelector('.rt-d').focus(); };
   function addExp(d, a) { row(exps, 'exp oth', '<input class="e-d" data-pick="exp" placeholder="Type or pick an expense" autocomplete="off" aria-label="Expense description">' + AMT.replace('@', 'e-a') + '<button class="x" aria-label="Remove expense" title="Remove">&times;</button>', function (r) { r.querySelector('.e-d').value = d || ''; r.querySelector('.e-a').value = a || ''; }); }
   function addSal(n, t, a) { row(sals, 'exp', '<input class="s-d" data-pick="staff" placeholder="Type or pick a name (required)" autocomplete="off" aria-label="Staff name"><select class="s-t" aria-label="Salary or advance"><option>Salary</option><option>Advance</option></select>' + AMT.replace('@', 's-a') + '<button class="x" aria-label="Remove row" title="Remove">&times;</button>', function (r) { r.querySelector('.s-d').value = n || ''; r.querySelector('.s-t').value = t || 'Salary'; r.querySelector('.s-a').value = a || ''; }); }
   function addOs(d, a) { row(osale, 'exp oth', '<input class="os-d" placeholder="What is it? (required)" aria-label="What the other sale is"><div class="money"><input class="os-a" data-sum="sales" inputmode="decimal" placeholder="0.00" aria-label="Amount"></div><button class="x" aria-label="Remove row" title="Remove">&times;</button>', function (r) { r.querySelector('.os-d').value = d || ''; r.querySelector('.os-a').value = a || ''; }); }
@@ -324,7 +407,7 @@
   function missing(box, dSel, aSel) {
     var first = null;
     box.querySelectorAll('.exp').forEach(function (r) {
-      var d = r.querySelector(dSel), val = d.value.trim(), isCr = d.hasAttribute('data-cr'), ok = isCr ? validCr(val) : !!val;
+      var d = r.querySelector(dSel), val = d.value.trim(), isLend = d.hasAttribute('data-lend'), isCr = d.hasAttribute('data-cr') || isLend, ok = isLend ? validLend(val) : (isCr ? validCr(val) : !!val);
       var m = !ok && (num(r.querySelector(aSel).value) > 0 || (isCr && val !== '' && d.dataset.blurred === '1'));
       d.classList.toggle('bad', m); if (m && !first) first = d;
     });
@@ -332,6 +415,7 @@
   }
   function accMissing() { return missing(accs, '.a-d', '.a-a'); }
   function borrowMissing() { return missing(borrows, '.b-d', '.b-a'); }
+  function retMissing() { return missing(rets, '.rt-d', '.rt-a'); }
   function othMissing() { return missing(oths, '.o-d', '.o-a'); }
   function salMissing() { return missing(sals, '.s-d', '.s-a'); }
   function osMissing() { return missing(osale, '.os-d', '.os-a'); }
@@ -373,6 +457,18 @@
     var expAll = 0; exps.querySelectorAll('.e-a').forEach(function (i) { expAll += num(i.value); });
     var recv = 0; document.querySelectorAll('#mgrApp [data-recv]').forEach(function (i) { recv += num(i.value); });
     $('r_other_msg').hidden = !othMissing(); $('r_borrow_msg').hidden = !borrowMissing();
+    var ret = 0; rets.querySelectorAll('.rt-a').forEach(function (i) { ret += num(i.value); });
+    $('ret_msg').hidden = !retMissing();
+    (function () {
+      var by = {}, msg = '';
+      rets.querySelectorAll('.exp').forEach(function (r) { var n = r.querySelector('.rt-d').value.trim().toLowerCase(), a = num(r.querySelector('.rt-a').value); if (n && a > 0) by[n] = (by[n] || 0) + a; });
+      Object.keys(by).forEach(function (n) {
+        var l = lenders.filter(function (x) { return x.name.toLowerCase() === n; })[0], owe = l ? l.owing : 0;
+        borrows.querySelectorAll('.exp').forEach(function (r) { if (r.querySelector('.b-d').value.trim().toLowerCase() === n) owe += num(r.querySelector('.b-a').value); });   // borrowed in this same sheet
+        if (!msg && by[n] > owe + 0.004) msg = (l ? l.name : n) + ': returning ' + fmt(by[n]) + ' is more than the ' + fmt(Math.max(0, owe)) + ' still owed.';
+      });
+      $('ret_over').textContent = msg; $('ret_over').hidden = !msg;
+    })();
     var sal = 0; sals.querySelectorAll('.s-a').forEach(function (i) { sal += num(i.value); });
     $('sal_msg').hidden = !salMissing();
     var counted = 0, any = false;
@@ -382,12 +478,12 @@
     });
     var fl = num($('float').value);
     /* cash that should be in hand = total sales - (card/UPI + creditors + fleet app) - other expenses - testing fuel - salary/advances + other money received (+ opening float, if entered) */
-    var expected = sales - notCash - expAll - testVal - sal + recv + fl;
-    S = { sales: sales, notCash: notCash, recv: recv, test: testVal, exp: expAll, sal: sal, counted: counted, any: any, fl: fl, fuel: fuel };
+    var expected = sales - notCash - expAll - testVal - sal + recv - ret + fl;   /* returning borrowed money takes cash out of the till */
+    S = { ret: ret, sales: sales, notCash: notCash, recv: recv, test: testVal, exp: expAll, sal: sal, counted: counted, any: any, fl: fl, fuel: fuel };
     $('t_sales').textContent = fmt(sales); $('t_cashsales').textContent = fmt(notCash); $('t_recv').textContent = fmt(recv);
     $('t_test').textContent = fmt(testVal); $('t_exp').textContent = fmt(expAll); $('t_sal').textContent = fmt(sal); $('t_count').textContent = fmt(counted);
     $('y_sales').textContent = fmt(sales); $('y_notcash').textContent = fmt(-notCash); $('y_exp').textContent = fmt(-expAll); $('y_test').textContent = fmt(-testVal);
-    $('y_sal').textContent = fmt(-sal); $('y_recv').textContent = fmt(recv); $('floatLine').hidden = !fl; $('y_float').textContent = fmt(fl);
+    $('y_sal').textContent = fmt(-sal); $('y_recv').textContent = fmt(recv); $('retLine').hidden = !ret; $('y_ret').textContent = fmt(-ret); $('floatLine').hidden = !fl; $('y_float').textContent = fmt(fl);
     $('y_expected').textContent = fmt(expected); $('y_counted').textContent = fmt(counted);
     var v = $('verdict'), diff = Math.round((counted - expected) * 100) / 100;
     if (!any) { v.className = 'verdict idle'; $('v_big').textContent = '—'; $('v_lbl').textContent = 'No cash count entered'; }
@@ -454,7 +550,7 @@
     return {
       f: f, counts: [].map.call(cc.querySelectorAll('input'), function (i) { return i.value; }),
       osale: rowsOf(osale, ['.os-d', '.os-a']), reps: rowsOf(reps, ['.rp-d', '.rp-a']), accs: rowsOf(accs, ['.a-d', '.a-a']),
-      oths: rowsOf(oths, ['.o-d', '.o-a']), borrows: rowsOf(borrows, ['.b-d', '.b-a']), exps: rowsOf(exps, ['.e-d', '.e-a']), sals: rowsOf(sals, ['.s-d', '.s-t', '.s-a']),
+      oths: rowsOf(oths, ['.o-d', '.o-a']), borrows: rowsOf(borrows, ['.b-d', '.b-a']), rets: rowsOf(rets, ['.rt-d', '.rt-a']), exps: rowsOf(exps, ['.e-d', '.e-a']), sals: rowsOf(sals, ['.s-d', '.s-t', '.s-a']),
       prog: JSON.parse(JSON.stringify(prog))
     };
   }
@@ -484,7 +580,7 @@
     cc.querySelectorAll('input').forEach(function (i, k) { i.value = (d.counts && d.counts[k]) || ''; });
     function fill(box, rows, add) { box.innerHTML = ''; (rows || []).forEach(function (r) { add.apply(null, r); }); if (!box.children.length) add(); }
     fill(osale, d.osale, addOs); fill(reps, d.reps, addRp); fill(accs, d.accs, addAcc); fill(oths, d.oths, addOth);
-    fill(borrows, (d.borrows && d.borrows.length) ? d.borrows : (num(f.r_borrow) > 0 ? [['', f.r_borrow]] : []), addBorrow); fill(exps, d.exps, addExp); fill(sals, d.sals, addSal);
+    fill(borrows, (d.borrows && d.borrows.length) ? d.borrows : (num(f.r_borrow) > 0 ? [['', f.r_borrow]] : []), addBorrow); fill(exps, d.exps, addExp); fill(sals, d.sals, addSal); fill(rets, d.rets, addRet);
     if (d.prog) {
       prog = { open: d.prog.open, s1: d.prog.s1 || 1, s2: d.prog.s2 || 1, done: { 1: !!(d.prog.done && d.prog.done['1']), 2: !!(d.prog.done && d.prog.done['2']), 3: !!(d.prog.done && d.prog.done['3']) } };
       if (prog.done[1]) prog.s1 = 3; if (prog.done[2]) prog.s2 = 3;
@@ -502,8 +598,8 @@
     if (!k) { applyData(null); refresh(); return; }
     var rec = null, rates = null;
     try {
-      var got = await Promise.all([call('GET', '/shift/' + date + '/' + shift), call('GET', '/rates/' + date)]);
-      rec = got[0]; rates = got[1];
+      var got = await Promise.all([call('GET', '/shift/' + date + '/' + shift), call('GET', '/rates/' + date), call('GET', '/config?exclude_date=' + encodeURIComponent(date) + '&exclude_shift=' + encodeURIComponent(shift))]);
+      rec = got[0]; rates = got[1]; applyConfig(got[2]);
     } catch (e) {
       toast('Could not load this shift. Check the connection and pick it again.', true);
       $('afterPick').hidden = true; $('pickNote').hidden = false; $('pickNote').textContent = 'Could not load. Pick the date or shift again.'; return;
@@ -535,6 +631,7 @@
     var ok = await flush();
     if (!ok) { prog.done[n] = false; prog.open = n; dirty = true; refresh(); return false; }
     refreshDay();
+    if (n === 1) { try { await loadConfig($('date').value, $('shift').value); } catch (e) { } }
     toast(okMsg(), false); goto(nextEl()); return true;
   }
   $('go1a').onclick = function () {
@@ -547,7 +644,7 @@
     prog.s1 = 3; dirty = true; refresh(); goto($('sub1c')); flush();
   };
   $('save1').onclick = function () {
-    touched1 = true; var m = salesMissing() || osMissing() || accMissing() || repMissing() || borrowMissing() || othMissing();
+    touched1 = true; var m = salesMissing() || osMissing() || accMissing() || repMissing() || borrowMissing() || retMissing() || othMissing();
     if (m) { calc(); m.focus(); toast('Fill in the missing name or details first', true); return; }
     saveStep(1, function () { return 'Sales / income saved.' + leftNote(); });
   };

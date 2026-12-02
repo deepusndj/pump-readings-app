@@ -29,7 +29,7 @@ SHIFTS = ("Morning", "Afternoon")
 SIMPLE_FIELDS = ["float", "s_petrol", "s_diesel", "s_gas", "s_oil", "s_bw", "s_card", "s_fleet",
                  "tl_petrol", "tl_diesel", "tr_petrol", "tr_diesel", "r_borrow"]
 # row-list name -> number of columns the client sends for each row
-ROW_LISTS = {"osale": 2, "reps": 2, "accs": 2, "oths": 2, "borrows": 2, "exps": 2, "sals": 3}
+ROW_LISTS = {"osale": 2, "reps": 2, "accs": 2, "oths": 2, "borrows": 2, "rets": 2, "exps": 2, "sals": 3}
 MAX_ROWS = 100
 MAX_TEXT = 80
 COUNT_SLOTS = 7  # 6 note sizes + coins
@@ -165,9 +165,11 @@ def _record_rate_overrides(date: str, data: dict):
 # ---------------------------------------------------------------------------
 
 @router.get("/config")
-def config():
+def config(exclude_date: str = "", exclude_shift: str = ""):
     names = db.get_setting("bs_names", {"exp": [], "staff": []})
+    skip = (exclude_date, exclude_shift) if exclude_date and exclude_shift else None
     return {
+        "lenders": [{"name": b["name"], "owing": b["owing"]} for b in _build_borrowings(skip)],
         "creditors": db.bs_list_creditors(),
         "expenseNames": sorted(names.get("exp", []), key=str.lower),
         "staffNames": sorted(names.get("staff", []), key=str.lower),
@@ -224,6 +226,8 @@ def put_shift(date: str, shift: str, body: ShiftBody):
     data = clean_shift_data(body.data)
     if _is_done(data, "2"):
         _record_rate_overrides(date, data)
+    if _is_done(data, "1"):
+        _remember_lenders(data)
     updated = _now()
     db.bs_put_shift(date, shift, data, updated)
     return {"date": date, "shift": shift, "updatedAt": updated}
@@ -308,6 +312,74 @@ def _build_ledgers():
 @router.get("/creditors")
 def creditors_accounts():
     return {"creditors": _build_ledgers()}
+
+
+
+# ---------------------------------------------------------------------------
+# Borrowings: money borrowed (Sales/income step) and returned, per lender
+# ---------------------------------------------------------------------------
+
+def _remember_lenders(data: dict):
+    """Keep every lender's name once a saved Sales/income step uses it, so it is
+    offered in the drop-downs even if the shift is changed or cleared later."""
+    known = db.get_setting("bs_lenders", [])
+    known = known if isinstance(known, list) else []
+    have = {str(n).lower() for n in known}
+    added = False
+    for r in data.get("borrows", []):
+        name = _clean_name(r[0])
+        if name and _num(r[1]) > 0 and name.lower() not in have:
+            known.append(name)
+            have.add(name.lower())
+            added = True
+    if added:
+        db.set_setting("bs_lenders", known)
+
+
+def _build_borrowings(skip=None):
+    """skip = (date, shift) of a shift to leave out, used while that shift is being edited."""
+    known = db.get_setting("bs_lenders", [])
+    by_key = {}
+
+    def lender(name):
+        name = _clean_name(name)
+        if not name:
+            return None
+        return by_key.setdefault(name.lower(), {"name": name, "entries": [], "borrowed": 0.0, "returned": 0.0})
+
+    for n in (known if isinstance(known, list) else []):
+        lender(n)
+    for rec in db.bs_list_shifts():
+        if skip and (rec["date"], rec["shift"]) == skip:
+            continue
+        d = rec["data"]
+        if not _is_done(d, "1"):
+            continue
+        for rows, typ in ((d.get("borrows", []), "in"), (d.get("rets", []), "out")):
+            for r in rows:
+                amt = _num(r[1])
+                c = lender(r[0])
+                if c is not None and amt > 0:
+                    c["entries"].append({"date": rec["date"], "shift": rec["shift"], "type": typ, "amount": round(amt, 2)})
+    out = []
+    for c in by_key.values():
+        c["entries"].sort(key=lambda e: (e["date"], 0 if e["shift"] == "Morning" else 1, 0 if e["type"] == "in" else 1))
+        for e in c["entries"]:
+            if e["type"] == "in":
+                c["borrowed"] += e["amount"]
+            else:
+                c["returned"] += e["amount"]
+        c["borrowed"] = round(c["borrowed"], 2)
+        c["returned"] = round(c["returned"], 2)
+        c["owing"] = round(c["borrowed"] - c["returned"], 2)
+        out.append(c)
+    out.sort(key=lambda c: (-c["owing"], c["name"].lower()))
+    return out
+
+
+@router.get("/borrowings")
+def borrowings():
+    return {"lenders": _build_borrowings()}
 
 
 class CreditorBody(BaseModel):

@@ -15,7 +15,7 @@
 <script>try{var v=localStorage.getItem("pr-view");if(window.innerWidth>=900&&(v==="pc"||(!v&&window.innerWidth>=1100)))document.documentElement.classList.add("pc")}catch(e){}</script>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css?v=20261202a">
-<link rel="stylesheet" href="manager.css?v=20261202a">
+<link rel="stylesheet" href="manager.css?v=20261203a">
 <link rel="stylesheet" href="view.css?v=20261202c">
 </head>
 <body>
@@ -69,6 +69,10 @@
         <div class="t">Creditors accounts</div>
         <div class="s">Add creditors here. They appear in the balance sheet as a drop-down</div>
       </button>
+      <button class="card-btn" id="mgr_mgrBr" style="border-left-color:var(--ok)">
+        <div class="t">Borrowings</div>
+        <div class="s">Money borrowed and what has been returned. Fills in from the balance sheet</div>
+      </button>
     </div>
   </section>
 
@@ -107,6 +111,37 @@
       <h2>Entries</h2>
       <div class="ledger" id="mgr_cd_ledger"></div>
       <div class="clearrow"><button class="secondary" id="mgr_cd_remove" style="padding:10px 16px">Remove creditor</button></div>
+    </div>
+  </section>
+
+  <!-- Borrowings -->
+  <section id="mgr_borr" hidden>
+    <div id="mgr_brList">
+      <div class="crsum">
+        <div><small>Total still to return</small><b id="mgr_br_total">&#8377;0.00</b></div>
+        <div><small>Lenders owed</small><b id="mgr_br_count">0</b></div>
+      </div>
+      <p class="note">This list builds itself. Borrowed money entered in a balance sheet and saved appears here, and a return entered in a balance sheet reduces what is owed.</p>
+      <h2>Lenders</h2>
+      <input id="mgr_br_search" placeholder="Search a lender" aria-label="Search lenders">
+      <div class="chips" id="mgr_br_filter" style="margin-top:10px">
+        <button type="button" class="chip" data-f="owing">Still owing</button><button type="button" class="chip" data-f="all">All</button><button type="button" class="chip" data-f="settled">Returned in full</button>
+      </div>
+      <div id="mgr_br_rows"></div>
+    </div>
+    <div id="mgr_brDetail" hidden>
+      <button class="ghost" id="mgr_brBack" style="margin-top:16px">&larr; All borrowings</button>
+      <h2 id="mgr_bd_name" style="margin-top:14px;font-size:18px;color:var(--text)"></h2>
+      <div class="crsum" style="margin-top:8px">
+        <div><small>Borrowed</small><b id="mgr_bd_in">&#8377;0.00</b></div>
+        <div><small>Returned</small><b id="mgr_bd_out">&#8377;0.00</b></div>
+      </div>
+      <div class="crsum" style="margin-top:10px;grid-template-columns:1fr">
+        <div><small>Still to return</small><b id="mgr_bd_owe" style="font-size:22px">&#8377;0.00</b></div>
+      </div>
+      <h2>Entries</h2>
+      <div class="ledger" id="mgr_bd_ledger"></div>
+      <p class="note">To record a return, open a balance sheet and use &ldquo;Return borrowed money&rdquo; under Borrowed money.</p>
     </div>
   </section>
 
@@ -185,10 +220,18 @@
               </div>
               <div style="padding:10px 0 4px;border-top:1px solid var(--line)">
                 <div>Borrowed money</div>
-                <div style="color:var(--faint);font-size:12px;margin-bottom:4px">Money borrowed for this shift. Each amount needs to say who or where it is from.</div>
+                <div style="color:var(--faint);font-size:12px;margin-bottom:4px">Money borrowed for this shift. Pick a lender from the list, or type a new name. New names are saved to Borrowings automatically.</div>
                 <div id="mgr_borrows"></div>
                 <button class="add" id="mgr_addBorrow">+ Add another</button>
-                <div class="errmsg" id="mgr_r_borrow_msg" hidden>Say where each borrowed amount is from before saving.</div>
+                <div class="errmsg" id="mgr_r_borrow_msg" hidden>Say who each borrowed amount is from before saving.</div>
+                <div style="margin-top:12px;padding-top:10px;border-top:1px dashed var(--line)">
+                  <div>Return borrowed money</div>
+                  <div style="color:var(--faint);font-size:12px;margin-bottom:4px">Money paid back to a lender in cash this shift. Pick who from the borrowings list. Cash is taken out of the till.</div>
+                  <div id="mgr_rets"></div>
+                  <button class="add" id="mgr_addRet">+ Add return</button>
+                  <div class="errmsg" id="mgr_ret_msg" hidden>Pick the lender for every returned amount from the list.</div>
+                  <div class="errmsg" id="mgr_ret_over" hidden style="color:var(--gold)"></div>
+                </div>
               </div>
               <div style="padding:10px 0 4px;border-top:1px solid var(--line)">
                 <div>Others</div>
@@ -282,6 +325,7 @@
           <div class="line"><span>&minus; Testing fuel</span><span id="mgr_y_test">₹0.00</span></div>
           <div class="line"><span>&minus; Salary / advances</span><span id="mgr_y_sal">₹0.00</span></div>
           <div class="line"><span>+ Other money received</span><span id="mgr_y_recv">₹0.00</span></div>
+          <div class="line" id="mgr_retLine" hidden><span>&minus; Borrowed money returned</span><span id="mgr_y_ret">₹0.00</span></div>
           <div class="line" id="mgr_floatLine" hidden><span>+ Opening float</span><span id="mgr_y_float">₹0.00</span></div>
           <div class="line strong"><span>Cash that should be in hand</span><span id="mgr_y_expected">₹0.00</span></div>
           <div class="line strong"><span>Cash counted</span><span id="mgr_y_counted">₹0.00</span></div>
@@ -368,7 +412,7 @@
 <div class="fc-toast" id="fcToast"></div>
 
 <script src="app.js?v=20261110e"></script>
-<script src="manager.js?v=20261202a"></script>
+<script src="manager.js?v=20261203a"></script>
 <script src="gridpaste.js?v=20261202b"></script>
 <script src="view.js?v=20261202c"></script>
 </body>
