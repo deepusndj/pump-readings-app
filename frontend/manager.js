@@ -157,7 +157,7 @@
     [].forEach.call(document.querySelectorAll('#mgr_cash .mgr-mg'), function (el) { el.hidden = cashAdmin; });
   }
   async function openCash() {
-    show('cash'); cashPanels();
+    caOpen = {}; show('cash'); cashPanels();
     $('ca_date').value = today(); $('cb_date').value = today();
     $('ca_amt').value = ''; $('ca_note').value = ''; $('cb_amt').value = ''; $('cb_name').value = '';
     $('ca_err').hidden = true; $('cb_err').hidden = true;
@@ -170,7 +170,7 @@
   }
   async function renderCash() {
     cashPanels();
-    var L = cashAdmin ? $('ca_ledger') : $('ca_mine');
+    var L = $('ca_mine');
     try {
       if (cashAdmin) {
         var d = await cashCall('GET', '/summary');
@@ -180,24 +180,7 @@
         if (d.borrowedInSheets > 0) parts.push(fmt(d.borrowedInSheets) + ' borrowed through the balance sheet is already inside the counted cash, so it is not added again');
         if (d.borrowedCash > 0) parts.push(fmt(d.borrowedCash) + ' borrowed here as cash is included in cash received');
         var bn = $('ca_borrow'); bn.hidden = !parts.length; bn.textContent = parts.join('. ') + '.';
-        L.innerHTML = '<div class="lg h"><span>Date</span><span>Received</span><span>Deposited</span><span>In hand</span></div>';
-        d.movements.forEach(function (e) {
-          var r = lgRow(), c = r.children, sm = document.createElement('small');
-          c[0].textContent = dshort(e.date);
-          if (e.kind === 'shift') {
-            sm.textContent = e.shift + ' shift'; c[0].appendChild(sm); c[1].textContent = fmt(e.amount);
-            if (e.float > 0) { var s2 = document.createElement('small'); s2.textContent = 'less ' + fmt(e.float) + ' float'; c[1].appendChild(s2); }
-          } else if (e.kind === 'borrow') {
-            sm.textContent = 'Borrowed from ' + e.name; c[0].appendChild(sm); c[1].textContent = fmt(e.amount);
-            c[1].appendChild(removeBtn('Remove this borrowed cash', function () { return cashCall('DELETE', '/borrow/' + e.id); }));
-          } else {
-            sm.textContent = e.note || 'Bank deposit'; c[0].appendChild(sm); c[2].textContent = fmt(e.amount);
-            c[2].appendChild(removeBtn('Remove this deposit', function () { return cashCall('DELETE', '/deposit/' + e.id); }));
-          }
-          c[3].textContent = fmt(e.balance); if (e.balance < -0.004) c[3].style.color = 'var(--alert)';
-          L.appendChild(r);
-        });
-        if (!d.movements.length) L.innerHTML = '<p class="note" style="margin:10px">No saved cash counts yet.</p>';
+        renderMonths(d.movements);
       } else {
         var m = await cashCall('GET', '/entries');
         L.innerHTML = '<div class="lg h"><span>Date</span><span>Type</span><span>Amount</span><span></span></div>';
@@ -211,6 +194,54 @@
         if (!m.entries.length) L.innerHTML = '<p class="note" style="margin:10px">Nothing entered yet.</p>';
       }
     } catch (e) { toast('Could not load cash management. ' + e.message, true); }
+  }
+  var caOpen = {};
+  function monthLabel(m) {
+    try { return new Date(m + '-01T00:00:00').toLocaleDateString('en-NZ', { month: 'long', year: 'numeric' }); } catch (e) { return m; }
+  }
+  function renderMonths(movements) {   // movements arrive newest first, each with its running balance
+    var box = $('ca_months'), order = [], months = {};
+    box.innerHTML = '';
+    movements.forEach(function (e) {
+      var m = e.date.slice(0, 7);
+      if (!months[m]) { months[m] = { rec: 0, dep: 0, close: e.balance, ev: [] }; order.push(m); }
+      var g = months[m]; g.ev.push(e);
+      if (e.kind === 'deposit') g.dep += e.amount; else g.rec += e.amount;
+    });
+    if (!order.length) { box.innerHTML = '<p class="note">No saved cash counts yet.</p>'; return; }
+    order.forEach(function (m, mi) {
+      var g = months[m], open = caOpen[m] === undefined ? mi === 0 : caOpen[m];
+      var card = document.createElement('div'); card.className = 'ledger'; card.style.marginTop = '10px';
+      var h = document.createElement('button'); h.type = 'button'; h.className = 'crrow';
+      h.style.cssText = 'border:0;border-radius:0;margin:0;background:var(--surface)';
+      h.innerHTML = '<span><span class="n"></span><span class="l"></span></span><span class="b"></span>';
+      h.querySelector('.n').textContent = monthLabel(m);
+      h.querySelector('.l').textContent = 'Received ' + fmt(g.rec) + ' \u00b7 Deposited ' + fmt(g.dep);
+      var bb = h.querySelector('.b'); bb.textContent = fmt(g.close); if (g.close < -0.004) bb.style.color = 'var(--alert)';
+      h.setAttribute('aria-expanded', open ? 'true' : 'false');
+      h.onclick = function () { caOpen[m] = !open; renderCash(); };
+      card.appendChild(h);
+      if (open) {
+        var hd = document.createElement('div'); hd.className = 'lg h'; hd.innerHTML = '<span>Date</span><span>Received</span><span>Deposited</span><span>In hand</span>'; card.appendChild(hd);
+        g.ev.forEach(function (e) {
+          var r = lgRow(), c = r.children, sm = document.createElement('small');
+          c[0].textContent = dshort(e.date);
+          if (e.kind === 'shift') {
+            sm.textContent = e.shift + ' shift'; c[1].textContent = fmt(e.amount);
+            if (e.float > 0) { var s2 = document.createElement('small'); s2.textContent = 'less ' + fmt(e.float) + ' float'; c[1].appendChild(s2); }
+          } else if (e.kind === 'borrow') { sm.textContent = 'Borrowed from ' + e.name; c[1].textContent = fmt(e.amount); }
+          else { sm.textContent = e.note || 'Bank deposit'; c[2].textContent = fmt(e.amount); }
+          c[0].appendChild(sm);
+          c[3].textContent = fmt(e.balance); if (e.balance < -0.004) c[3].style.color = 'var(--alert)';
+          card.appendChild(r);
+        });
+        var t = document.createElement('div'); t.className = 'lg'; t.style.cssText = 'background:var(--raised);font-weight:600';
+        t.innerHTML = '<span>Month total</span><span></span><span></span><span></span>';
+        t.children[1].textContent = fmt(g.rec); t.children[2].textContent = fmt(g.dep); t.children[3].textContent = fmt(g.close);
+        card.appendChild(t);
+      }
+      box.appendChild(card);
+    });
   }
   function removeBtn(label, run) {
     var x = document.createElement('button'); x.className = 'x'; x.type = 'button'; x.textContent = '\u00d7';

@@ -104,8 +104,8 @@
       <div><small>Balance in hand</small><b id="mgr_ca_bal" style="font-size:24px">&#8377;0.00</b></div>
     </div>
     <p class="note mgr-adm" id="mgr_ca_borrow" hidden></p>
-    <h2>Record a deposit</h2>
-    <div class="panel">
+    <h2 class="mgr-mg">Record a deposit</h2>
+    <div class="panel mgr-mg">
       <div class="top-fields">
         <div><label for="mgr_ca_date">Date deposited</label><input type="date" id="mgr_ca_date"></div>
         <div><label for="mgr_ca_amt">Amount</label><div class="money"><input id="mgr_ca_amt" inputmode="decimal" placeholder="0.00"></div></div>
@@ -115,8 +115,8 @@
       <div class="errmsg" id="mgr_ca_err" hidden></div>
       <div class="actions" style="grid-template-columns:1fr"><button class="primary" id="mgr_ca_save">Save deposit</button></div>
     </div>
-    <h2>Borrow cash</h2>
-    <div class="panel">
+    <h2 class="mgr-mg">Borrow cash</h2>
+    <div class="panel mgr-mg">
       <div class="top-fields">
         <div><label for="mgr_cb_date">Date borrowed</label><input type="date" id="mgr_cb_date"></div>
         <div><label for="mgr_cb_amt">Amount</label><div class="money"><input id="mgr_cb_amt" inputmode="decimal" placeholder="0.00"></div></div>
@@ -127,11 +127,11 @@
       <div class="actions" style="grid-template-columns:1fr"><button class="primary" id="mgr_cb_save">Save borrowed cash</button></div>
       <p style="color:var(--faint);font-size:12px;margin:8px 0 0">Cash taken in by hand, not through the balance sheet. It appears in Borrowings under this name.</p>
     </div>
-    <h2 class="mgr-adm">Cash movements</h2>
-    <div class="ledger mgr-adm" id="mgr_ca_ledger"></div>
+    <h2 class="mgr-adm">Month by month</h2>
+    <div class="mgr-adm" id="mgr_ca_months"></div>
     <h2 class="mgr-mg">Entries you have made</h2>
     <div class="ledger mgr-mg" id="mgr_ca_mine"></div>
-    <p class="note mgr-adm">Cash received is the cash counted in each saved balance sheet, less the opening float it started with, so the same float is never counted twice, plus any cash borrowed on this screen. Borrowed money entered in a balance sheet is already inside its count.</p>
+    <p class="note mgr-adm">Each month shows cash received and deposited, and the balance in hand at the end of it. Cash received is the cash counted in each saved balance sheet, less the opening float it started with, plus any cash the manager borrowed by hand. Borrowed money entered in a balance sheet is already inside its count. The manager records deposits and borrowed cash.</p>
   </section>
 
   <!-- Creditors accounts -->
@@ -470,7 +470,7 @@
 <div class="fc-toast" id="fcToast"></div>
 
 <script src="app.js?v=20261203b"></script>
-<script src="manager.js?v=20261203b"></script>
+<script src="manager.js?v=20261203c"></script>
 <script src="gridpaste.js?v=20261202b"></script>
 <script src="view.js?v=20261202c"></script>
 </body>
