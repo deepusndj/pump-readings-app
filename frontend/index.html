@@ -73,7 +73,65 @@
         <div class="t">Borrowings</div>
         <div class="s">Money borrowed and what has been returned. Fills in from the balance sheet</div>
       </button>
+      <button class="card-btn" id="mgr_mgrCash" style="border-left-color:var(--gold)">
+        <div class="t">Cash management</div>
+        <div class="s">Record money deposited to the bank and cash borrowed</div>
+      </button>
     </div>
+  </section>
+
+  <!-- Owner menu (after the owner password) -->
+  <section id="mgr_ownm" hidden>
+    <div class="menu">
+      <button class="card-btn" id="mgr_ownPump">
+        <div class="t">Pump details Admin</div>
+        <div class="s">Readings, costs, stock, sales and analysis</div>
+      </button>
+      <button class="card-btn" id="mgr_ownCash" style="border-left-color:var(--gold)">
+        <div class="t">Cash management Admin</div>
+        <div class="s">Cash received, deposits, borrowed cash and the balance in hand</div>
+      </button>
+    </div>
+  </section>
+
+  <!-- Cash management (owner sees everything, the manager only the two forms and the entries made) -->
+  <section id="mgr_cash" hidden>
+    <div class="crsum mgr-adm" style="grid-template-columns:1fr 1fr">
+      <div><small>Cash received</small><b id="mgr_ca_in">&#8377;0.00</b></div>
+      <div><small>Deposited to bank</small><b id="mgr_ca_dep">&#8377;0.00</b></div>
+    </div>
+    <div class="crsum mgr-adm" style="margin-top:10px;grid-template-columns:1fr">
+      <div><small>Balance in hand</small><b id="mgr_ca_bal" style="font-size:24px">&#8377;0.00</b></div>
+    </div>
+    <p class="note mgr-adm" id="mgr_ca_borrow" hidden></p>
+    <h2>Record a deposit</h2>
+    <div class="panel">
+      <div class="top-fields">
+        <div><label for="mgr_ca_date">Date deposited</label><input type="date" id="mgr_ca_date"></div>
+        <div><label for="mgr_ca_amt">Amount</label><div class="money"><input id="mgr_ca_amt" inputmode="decimal" placeholder="0.00"></div></div>
+      </div>
+      <label for="mgr_ca_note" style="display:block;color:var(--dim);font-size:12px;margin:10px 0 4px">Note <span class="pill">optional</span></label>
+      <input id="mgr_ca_note" placeholder="Bank, slip number or branch" autocomplete="off" maxlength="80">
+      <div class="errmsg" id="mgr_ca_err" hidden></div>
+      <div class="actions" style="grid-template-columns:1fr"><button class="primary" id="mgr_ca_save">Save deposit</button></div>
+    </div>
+    <h2>Borrow cash</h2>
+    <div class="panel">
+      <div class="top-fields">
+        <div><label for="mgr_cb_date">Date borrowed</label><input type="date" id="mgr_cb_date"></div>
+        <div><label for="mgr_cb_amt">Amount</label><div class="money"><input id="mgr_cb_amt" inputmode="decimal" placeholder="0.00"></div></div>
+      </div>
+      <label for="mgr_cb_name" style="display:block;color:var(--dim);font-size:12px;margin:10px 0 4px">Who is it from?</label>
+      <input id="mgr_cb_name" data-pick="lend" placeholder="Pick or type a new name" autocomplete="off" maxlength="80">
+      <div class="errmsg" id="mgr_cb_err" hidden></div>
+      <div class="actions" style="grid-template-columns:1fr"><button class="primary" id="mgr_cb_save">Save borrowed cash</button></div>
+      <p style="color:var(--faint);font-size:12px;margin:8px 0 0">Cash taken in by hand, not through the balance sheet. It appears in Borrowings under this name.</p>
+    </div>
+    <h2 class="mgr-adm">Cash movements</h2>
+    <div class="ledger mgr-adm" id="mgr_ca_ledger"></div>
+    <h2 class="mgr-mg">Entries you have made</h2>
+    <div class="ledger mgr-mg" id="mgr_ca_mine"></div>
+    <p class="note mgr-adm">Cash received is the cash counted in each saved balance sheet, less the opening float it started with, so the same float is never counted twice, plus any cash borrowed on this screen. Borrowed money entered in a balance sheet is already inside its count.</p>
   </section>
 
   <!-- Creditors accounts -->
@@ -411,8 +469,8 @@
 </div>
 <div class="fc-toast" id="fcToast"></div>
 
-<script src="app.js?v=20261110e"></script>
-<script src="manager.js?v=20261203a"></script>
+<script src="app.js?v=20261203b"></script>
+<script src="manager.js?v=20261203b"></script>
 <script src="gridpaste.js?v=20261202b"></script>
 <script src="view.js?v=20261202c"></script>
 </body>

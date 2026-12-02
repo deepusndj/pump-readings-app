@@ -9,15 +9,18 @@ Data:
   creditors                    the list people pick from in the balance sheet
   settings 'bs_names'          remembered expense / staff names
   settings 'bs_test_rates'     testing-fuel rate changes: [{from, petrol?, diesel?}]
+  settings 'bs_deposits'       cash deposited to the bank: [{id, date, amount, note}]
+  settings 'bs_cash_borrows'   cash borrowed by hand (not in a balance sheet): [{id, date, name, amount}]
 
 Creditor figures (charged / paid back / owing) are always computed from the
 saved Sales/income step of each shift, so they can never drift from the sheets.
 """
 import datetime
+import os
 import re
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel
 
 import database as db
@@ -361,6 +364,10 @@ def _build_borrowings(skip=None):
                 c = lender(r[0])
                 if c is not None and amt > 0:
                     c["entries"].append({"date": rec["date"], "shift": rec["shift"], "type": typ, "amount": round(amt, 2)})
+    for b in _cash_borrows():
+        c = lender(b["name"])
+        if c is not None:
+            c["entries"].append({"date": b["date"], "shift": CASH_LABEL, "type": "in", "amount": round(b["amount"], 2)})
     out = []
     for c in by_key.values():
         c["entries"].sort(key=lambda e: (e["date"], 0 if e["shift"] == "Morning" else 1, 0 if e["type"] == "in" else 1))
@@ -419,4 +426,169 @@ def remove_creditor(cid: int):
     if ledger["entries"]:
         raise HTTPException(status_code=409, detail="This creditor has saved entries and cannot be removed.")
     db.bs_delete_creditor(cid)
+    return {"ok": True}
+
+
+# ---------------------------------------------------------------------------
+# Cash management
+#   Managers can record a bank deposit or cash borrowed by hand, and see the
+#   entries they made. The figures (cash received, balance in hand, movements)
+#   and removing entries need the owner password.
+# ---------------------------------------------------------------------------
+
+CASH_LABEL = "Cash mgmt"
+DENOMS = (500, 200, 100, 50, 20, 10)
+MAX_CASH_ENTRIES = 5000
+MAX_AMOUNT = 1e9
+
+
+def _require_owner(x_owner_password: Optional[str]):
+    if not x_owner_password or x_owner_password != os.environ.get("OWNER_PASSWORD", "changeme"):
+        raise HTTPException(status_code=401, detail="Invalid owner password")
+
+
+def _list_setting(key: str) -> list:
+    v = db.get_list_setting(key)
+    return v if isinstance(v, list) else []
+
+
+def _deposits() -> list:
+    return [d for d in _list_setting("bs_deposits") if isinstance(d, dict)]
+
+
+def _cash_borrows() -> list:
+    return [b for b in _list_setting("bs_cash_borrows") if isinstance(b, dict)]
+
+
+def _next_id(rows: list) -> int:
+    return max([int(r.get("id", 0)) for r in rows] + [0]) + 1
+
+
+def _counted(data: dict) -> float:
+    counts = data.get("counts") or []
+    total = 0.0
+    for i, d in enumerate(DENOMS):
+        total += max(0, int(_num(counts[i]))) * d if i < len(counts) else 0
+    if len(counts) > len(DENOMS):
+        total += max(0.0, _num(counts[len(DENOMS)]))
+    return total
+
+
+def _amount(v) -> float:
+    a = round(_num(v), 2)
+    if not (0 < a <= MAX_AMOUNT):
+        raise HTTPException(status_code=400, detail="Enter an amount above zero.")
+    return a
+
+
+class DepositBody(BaseModel):
+    date: str
+    amount: float
+    note: str = ""
+
+
+class CashBorrowBody(BaseModel):
+    date: str
+    name: str
+    amount: float
+
+
+@router.post("/cash/deposit")
+def add_deposit(body: DepositBody):
+    rows = _deposits()
+    if len(rows) >= MAX_CASH_ENTRIES:
+        raise HTTPException(status_code=409, detail="Too many deposits are stored.")
+    row = {"id": _next_id(rows), "date": _check_date(body.date), "amount": _amount(body.amount),
+           "note": _text(body.note), "at": _now()}
+    rows.append(row)
+    db.set_setting("bs_deposits", rows)
+    return {"ok": True, "id": row["id"]}
+
+
+@router.post("/cash/borrow")
+def add_cash_borrow(body: CashBorrowBody):
+    rows = _cash_borrows()
+    if len(rows) >= MAX_CASH_ENTRIES:
+        raise HTTPException(status_code=409, detail="Too many borrowed-cash entries are stored.")
+    name = _clean_name(body.name)
+    if not name:
+        raise HTTPException(status_code=400, detail="Enter who it is from.")
+    row = {"id": _next_id(rows), "date": _check_date(body.date), "name": name,
+           "amount": _amount(body.amount), "at": _now()}
+    rows.append(row)
+    db.set_setting("bs_cash_borrows", rows)
+    known = _list_setting("bs_lenders")
+    if name.lower() not in {str(n).lower() for n in known}:
+        known.append(name)
+        db.set_setting("bs_lenders", known)
+    return {"ok": True, "id": row["id"]}
+
+
+@router.get("/cash/entries")
+def cash_entries():
+    """What the manager sees: the deposits and borrowed cash entered, no balances."""
+    out = [{"kind": "deposit", "id": d["id"], "date": d["date"], "amount": d["amount"], "note": d.get("note", "")}
+           for d in _deposits()]
+    out += [{"kind": "borrow", "id": b["id"], "date": b["date"], "amount": b["amount"], "name": b["name"]}
+            for b in _cash_borrows()]
+    out.sort(key=lambda e: (e["date"], e["id"]), reverse=True)
+    return {"entries": out}
+
+
+@router.get("/cash/summary")
+def cash_summary(x_owner_password: Optional[str] = Header(None)):
+    _require_owner(x_owner_password)
+    events = []
+    borrowed_in_sheets = 0.0
+    for rec in db.bs_list_shifts():
+        d = rec["data"]
+        if not _is_done(d, "3"):
+            continue
+        counted = round(_counted(d), 2)
+        fl = round(max(0.0, _num((d.get("f") or {}).get("float"))), 2)
+        if _is_done(d, "1"):
+            borrowed_in_sheets += sum(_num(r[1]) for r in d.get("borrows", []) if _num(r[1]) > 0)
+        events.append({"kind": "shift", "date": rec["date"], "shift": rec["shift"], "rank": 0 if rec["shift"] == "Morning" else 1,
+                       "counted": counted, "float": fl, "amount": round(counted - fl, 2)})
+    for b in _cash_borrows():
+        events.append({"kind": "borrow", "id": b["id"], "date": b["date"], "rank": 2, "name": b["name"], "amount": b["amount"]})
+    for x in _deposits():
+        events.append({"kind": "deposit", "id": x["id"], "date": x["date"], "rank": 3, "note": x.get("note", ""), "amount": x["amount"]})
+    events.sort(key=lambda e: (e["date"], e["rank"], e.get("id", 0)))
+    run = received = deposited = borrowed_cash = 0.0
+    for e in events:
+        if e["kind"] == "deposit":
+            deposited += e["amount"]
+            run -= e["amount"]
+        else:
+            received += e["amount"]
+            if e["kind"] == "borrow":
+                borrowed_cash += e["amount"]
+            run += e["amount"]
+        e["balance"] = round(run, 2)
+        e.pop("rank", None)
+    events.reverse()
+    return {"received": round(received, 2), "deposited": round(deposited, 2), "inHand": round(received - deposited, 2),
+            "borrowedInSheets": round(borrowed_in_sheets, 2), "borrowedCash": round(borrowed_cash, 2), "movements": events}
+
+
+@router.delete("/cash/deposit/{rid}")
+def remove_deposit(rid: int, x_owner_password: Optional[str] = Header(None)):
+    _require_owner(x_owner_password)
+    rows = _deposits()
+    keep = [r for r in rows if r.get("id") != rid]
+    if len(keep) == len(rows):
+        raise HTTPException(status_code=404, detail="Deposit not found")
+    db.set_setting("bs_deposits", keep)
+    return {"ok": True}
+
+
+@router.delete("/cash/borrow/{rid}")
+def remove_cash_borrow(rid: int, x_owner_password: Optional[str] = Header(None)):
+    _require_owner(x_owner_password)
+    rows = _cash_borrows()
+    keep = [r for r in rows if r.get("id") != rid]
+    if len(keep) == len(rows):
+        raise HTTPException(status_code=404, detail="Entry not found")
+    db.set_setting("bs_cash_borrows", keep)
     return {"ok": True}

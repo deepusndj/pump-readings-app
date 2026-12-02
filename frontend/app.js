@@ -2321,18 +2321,24 @@ function renderRoleScreen() {
   document.getElementById('roleOwnerGate').innerHTML = '';
   document.getElementById('roleEmployeeBtn').onclick = () => enterApp('employee');
   document.getElementById('roleOwnerBtn').onclick = async () => {
-    if (ownerUnlocked()) { enterApp('owner'); return; }
+    if (ownerUnlocked()) { openOwnerChoice(); return; }
     const saved = savedOwnerPw();
     if (saved) {
       // Remembered on this phone: check it still works, then go straight in.
       try {
         const res = await fetch('/api/owner/login', { method: 'POST', headers: { 'X-Owner-Password': saved } });
-        if (res.ok) { ownerPasswordMem = saved; enterApp('owner'); return; }
+        if (res.ok) { ownerPasswordMem = saved; openOwnerChoice(); return; }
       } catch (e) { /* offline: fall through to the password screen */ }
       forgetOwnerPw();
     }
-    renderOwnerLock(document.getElementById('roleOwnerGate'), () => enterApp('owner'));
+    renderOwnerLock(document.getElementById('roleOwnerGate'), () => openOwnerChoice());
   };
+}
+
+// After the owner password: choose Pump details Admin or Cash management Admin.
+function openOwnerChoice() {
+  if (typeof window.openOwnerMenu === 'function') window.openOwnerMenu();
+  else enterApp('owner');
 }
 
 function enterApp(role) {
