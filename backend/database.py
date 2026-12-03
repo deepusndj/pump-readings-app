@@ -190,6 +190,31 @@ def init_db():
             cur.execute(q("UPDATE settings SET value_json = ? WHERE key = ?"), (json.dumps(cur_rates), "rates"))
             cur.execute(q("INSERT INTO settings (key, value_json) VALUES (?, ?)"),
                         ("margin_2026_12", json.dumps(True)))
+        # One-time: remove three stock entries the employee entered by mistake (dips only, dated
+        # 28-30 Dec 2026). A copy is kept in settings ("stockfix_backup") in case it is needed.
+        # Rows that have litres received are left alone. Flagged so it runs once.
+        cur.execute(q("SELECT key FROM settings WHERE key = ?"), ("stockfix_2026_12_28",))
+        if cur.fetchone() is None:
+            saved = []
+            for d in ("2026-12-28", "2026-12-29", "2026-12-30"):
+                cur.execute(q("SELECT * FROM stock WHERE date = ?"), (d,))
+                r = cur.fetchone()
+                if r is None:
+                    continue
+                try:
+                    pj = json.loads(r["petrol_json"])
+                    dj = json.loads(r["diesel_json"])
+                except Exception:
+                    continue
+                if (pj.get("received") or 0) > 0 or (dj.get("received") or 0) > 0:
+                    continue
+                saved.append({"date": d, "petrol": pj, "diesel": dj})
+                cur.execute(q("DELETE FROM stock WHERE date = ?"), (d,))
+            if saved:
+                cur.execute(q("INSERT INTO settings (key, value_json) VALUES (?, ?)"),
+                            ("stockfix_backup", json.dumps(saved)))
+            cur.execute(q("INSERT INTO settings (key, value_json) VALUES (?, ?)"),
+                        ("stockfix_2026_12_28", json.dumps(True)))
         if IS_PG:
             conn.commit()
 

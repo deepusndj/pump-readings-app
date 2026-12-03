@@ -1156,6 +1156,7 @@ function drawOwnerStockTable() {
     if (dateStr > todayKey) break;
     const row = grid[dateStr] || { petrolDip: null, petrolReceived: 0, dieselDip: null, dieselReceived: 0 };
     const fuelPurchase = fuelPurchaseByDate[dateStr] || 0;
+    const hasData = grid[dateStr] != null;
     totals.petrolReceived += row.petrolReceived; totals.dieselReceived += row.dieselReceived;
     totals.fuelPurchase += fuelPurchase;
     const dow = new Date(y, m - 1, day).toLocaleDateString(undefined, { weekday: 'short' });
@@ -1166,10 +1167,22 @@ function drawOwnerStockTable() {
       <td><input type="text" inputmode="decimal" class="stock-cell" data-date="${dateStr}" data-role="dieselDip" value="${row.dieselDip != null ? row.dieselDip : ''}" placeholder="–"></td>
       <td><input type="text" inputmode="decimal" class="stock-cell" data-date="${dateStr}" data-role="dieselReceived" value="${row.dieselReceived ? row.dieselReceived : ''}" placeholder="0"></td>
       <td class="computed-cell">${fuelPurchase ? '<span class="computed-val">₹' + fmt(fuelPurchase) + '</span>' : '–'}</td>
+      <td>${hasData ? `<button class="stock-del" data-del-stock="${dateStr}" title="Delete this day's stock entry" aria-label="Delete the stock entry for ${dateStr}">&times;</button>` : ''}</td>
     </tr>`;
   }
+  const future = (ownerStockCache || []).filter(s => s.date > todayKey).sort((a, b) => a.date < b.date ? 1 : -1);
+  const futureHtml = future.length ? `
+    <div class="stock-future">
+      <div class="sf-title">Entries dated in the future</div>
+      <div class="sf-sub">These dates have not happened yet, so they are hidden from the table below. Delete any that were entered by mistake.</div>
+      ${future.map(s => {
+        const dip = `Dip — Petrol ${s.petrol?.dip != null ? fmt(s.petrol.dip) : '—'} L · Diesel ${s.diesel?.dip != null ? fmt(s.diesel.dip) : '—'} L`;
+        const recv = ((s.petrol?.received || 0) > 0 || (s.diesel?.received || 0) > 0) ? ` · Received ${fmt(s.petrol?.received || 0)} / ${fmt(s.diesel?.received || 0)} L` : '';
+        return `<div class="sf-row"><span class="sf-date">${s.date}</span><span class="sf-text">${dip}${recv}</span><button class="stock-del" data-del-stock="${s.date}" aria-label="Delete the stock entry for ${s.date}">Delete</button></div>`;
+      }).join('')}
+    </div>` : '';
 
-  body.innerHTML = `
+  body.innerHTML = futureHtml + `
     <div class="month-nav">
       <button id="stockTablePrevMonth">‹</button>
       <div class="m-label">${monthLabel(monKey)}</div>
@@ -1185,6 +1198,7 @@ function drawOwnerStockTable() {
           <th class="col-diesel">Diesel dip (L)</th>
           <th class="col-diesel">Diesel recv. (L)</th>
           <th>Fuel purchase ₹ <span style="opacity:.65;font-weight:400;">(auto)</span></th>
+          <th></th>
         </tr></thead>
         <tbody>${rowsHtml}</tbody>
         <tfoot><tr>
@@ -1194,6 +1208,7 @@ function drawOwnerStockTable() {
           <td>–</td>
           <td>${fmt(totals.dieselReceived)} L</td>
           <td>₹${fmt(totals.fuelPurchase)}</td>
+          <td></td>
         </tr></tfoot>
       </table>
     </div>
@@ -1212,6 +1227,34 @@ function drawOwnerStockTable() {
   }
   document.querySelectorAll('.stock-cell').forEach(input => {
     input.addEventListener('change', onStockCellChange);
+  });
+  document.querySelectorAll('[data-del-stock]').forEach(btn => {
+    btn.addEventListener('click', () => onDeleteStockClick(btn.dataset.delStock));
+  });
+}
+
+// Owner: delete one day's stock entry (dips and litres received). Also removes that day's
+// auto-created "Fuel Purchase" cost line, which the server does in the same step.
+function onDeleteStockClick(date) {
+  const s = (ownerStockCache || []).find(x => x.date === date) || {};
+  const recv = (s.petrol?.received || 0) > 0 || (s.diesel?.received || 0) > 0;
+  openConfirmModal({
+    title: 'Delete this stock entry?',
+    body: `This deletes the stock reading saved for <b>${date}</b>` +
+      (recv ? ', including the litres received and its Fuel Purchase cost' : '') +
+      '. This cannot be undone.',
+    confirmLabel: 'Delete entry',
+    neutral: false,
+    onConfirm: async () => {
+      try {
+        await api('DELETE', '/stock/' + date, undefined, true);
+      } catch (e) {
+        showFcToast('Could not delete: ' + (e.message || 'try again'));
+        return;
+      }
+      showFcToast(date + ' stock entry deleted');
+      await renderOwnerStockTab();
+    },
   });
 }
 
