@@ -166,6 +166,20 @@
       </div>
       <h2>Balance before this app <span class="pill">optional</span></h2>
       <div class="panel"><div class="row"><label for="mgr_cd_open">Opening balance<span class="hint">What this creditor already owed before these shifts</span></label><div class="money"><input id="mgr_cd_open" inputmode="decimal" placeholder="0.00"></div></div></div>
+      <h2>Repayment by bank or online</h2>
+      <div class="panel">
+        <div class="top-fields">
+          <div><label for="mgr_cp_date">Date received</label><input type="date" id="mgr_cp_date"></div>
+          <div><label for="mgr_cp_amt">Amount</label><div class="money"><input id="mgr_cp_amt" inputmode="decimal" placeholder="0.00"></div></div>
+        </div>
+        <label for="mgr_cp_mode" style="display:block;color:var(--dim);font-size:12px;margin:10px 0 4px">Paid by</label>
+        <select id="mgr_cp_mode" style="width:100%"><option>Bank transfer</option><option>UPI</option><option>Online</option><option>Cheque</option><option>Other</option></select>
+        <label for="mgr_cp_note" style="display:block;color:var(--dim);font-size:12px;margin:10px 0 4px">Note <span class="pill">optional</span></label>
+        <input id="mgr_cp_note" placeholder="Reference or details" autocomplete="off" maxlength="80">
+        <div class="errmsg" id="mgr_cp_err" hidden></div>
+        <div class="actions" style="grid-template-columns:1fr"><button class="primary" id="mgr_cp_save">Save repayment</button></div>
+        <p style="color:var(--faint);font-size:12px;margin:8px 0 0">This only reduces what they owe. It is not added to the balance sheet, which shows cash repayments only.</p>
+      </div>
       <h2>Entries</h2>
       <div class="ledger" id="mgr_cd_ledger"></div>
       <div class="clearrow"><button class="secondary" id="mgr_cd_remove" style="padding:10px 16px">Remove creditor</button></div>
@@ -270,7 +284,7 @@
             <div class="panel">
               <div style="padding:2px 0 8px">
                 <div>Creditors repayment</div>
-                <div style="color:var(--faint);font-size:12px">Cash paid back by customers who owed money. Type a name or tap to pick from the list.</div>
+                <div style="color:var(--faint);font-size:12px">Cash paid back by customers who owed money. Type a name or tap to pick from the list. Bank, UPI or online repayments go on the creditor's page instead.</div>
                 <div id="mgr_reps"></div>
                 <button class="add" id="mgr_addRp">+ Add repayment</button>
                 <div class="errmsg" id="mgr_rep_msg" hidden>Pick every creditor from the list.</div>
@@ -470,7 +484,7 @@
 <div class="fc-toast" id="fcToast"></div>
 
 <script src="app.js?v=20261203b"></script>
-<script src="manager.js?v=20261203c"></script>
+<script src="manager.js?v=20261204a"></script>
 <script src="gridpaste.js?v=20261202b"></script>
 <script src="view.js?v=20261202c"></script>
 </body>

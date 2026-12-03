@@ -507,6 +507,7 @@ def build_full_snapshot():
         "balanceTestRates": get_list_setting("bs_test_rates"),
         "balanceLenders": get_list_setting("bs_lenders"),
         "cashDeposits": get_list_setting("bs_deposits"),
+        "creditorPayments": get_list_setting("bs_cr_payments"),
         "cashBorrows": get_list_setting("bs_cash_borrows"),
     }
 

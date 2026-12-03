@@ -9,6 +9,7 @@ Data:
   creditors                    the list people pick from in the balance sheet
   settings 'bs_names'          remembered expense / staff names
   settings 'bs_test_rates'     testing-fuel rate changes: [{from, petrol?, diesel?}]
+  settings 'bs_cr_payments'    creditor repayments by bank/UPI/online (never in a balance sheet): [{id, cid, date, amount, mode, note}]
   settings 'bs_deposits'       cash deposited to the bank: [{id, date, amount, note}]
   settings 'bs_cash_borrows'   cash borrowed by hand (not in a balance sheet): [{id, date, name, amount}]
 
@@ -295,6 +296,12 @@ def _build_ledgers():
                 amt = _num(r[1])
                 if c is not None and amt > 0:
                     c["entries"].append({"date": rec["date"], "shift": rec["shift"], "type": typ, "amount": round(amt, 2)})
+    by_id = {c["id"]: c for c in by_key.values()}
+    for pay in _cr_payments():
+        c = by_id.get(pay.get("cid"))
+        if c is not None and _num(pay.get("amount")) > 0:
+            c["entries"].append({"date": pay["date"], "shift": pay.get("mode") or "Bank", "type": "repay",
+                                 "amount": round(_num(pay["amount"]), 2), "payId": pay["id"], "note": pay.get("note", "")})
     out = []
     for c in by_key.values():
         c["entries"].sort(key=lambda e: (e["date"], e["shift"]))
@@ -310,6 +317,51 @@ def _build_ledgers():
         out.append(c)
     out.sort(key=lambda c: (-c["owing"], c["name"].lower()))
     return out
+
+
+CR_MODES = ("Bank transfer", "UPI", "Online", "Cheque", "Other")
+
+
+def _cr_payments() -> list:
+    v = db.get_list_setting("bs_cr_payments")
+    return [p for p in v if isinstance(p, dict)] if isinstance(v, list) else []
+
+
+class CrPaymentBody(BaseModel):
+    date: str
+    amount: float
+    mode: str = "Bank transfer"
+    note: str = ""
+
+
+@router.post("/creditors/{cid}/payment")
+def add_cr_payment(cid: int, body: CrPaymentBody):
+    """A repayment that did not come in as cash (bank, UPI, online). It only
+    reduces what the creditor owes; it never reaches a balance sheet."""
+    if not any(c["id"] == cid for c in db.bs_list_creditors()):
+        raise HTTPException(status_code=404, detail="Creditor not found")
+    amount = round(_num(body.amount), 2)
+    if not (0 < amount <= 1e9):
+        raise HTTPException(status_code=400, detail="Enter the amount repaid.")
+    mode = body.mode if body.mode in CR_MODES else "Bank transfer"
+    rows = _cr_payments()
+    if len(rows) >= 5000:
+        raise HTTPException(status_code=409, detail="Too many repayments are stored.")
+    row = {"id": max([int(r.get("id", 0)) for r in rows] + [0]) + 1, "cid": cid, "date": _check_date(body.date),
+           "amount": amount, "mode": mode, "note": _text(body.note), "at": _now()}
+    rows.append(row)
+    db.set_setting("bs_cr_payments", rows)
+    return {"ok": True, "id": row["id"]}
+
+
+@router.delete("/creditors/payment/{pid}")
+def remove_cr_payment(pid: int):
+    rows = _cr_payments()
+    keep = [r for r in rows if r.get("id") != pid]
+    if len(keep) == len(rows):
+        raise HTTPException(status_code=404, detail="Repayment not found")
+    db.set_setting("bs_cr_payments", keep)
+    return {"ok": True}
 
 
 @router.get("/creditors")

@@ -473,9 +473,34 @@
       s[0].textContent = dshort(e.date);
       var sm = document.createElement('small'); sm.textContent = e.shift; s[0].appendChild(sm);
       s[1].textContent = e.type === 'charge' ? fmt(e.amount) : ''; s[2].textContent = e.type === 'repay' ? fmt(e.amount) : '';
-      s[3].textContent = fmt(bal); L.appendChild(r);
+      s[3].textContent = fmt(bal);
+      if (e.payId) {
+        sm.textContent = e.shift + (e.note ? ' \u00b7 ' + e.note : '');
+        var x = document.createElement('button'); x.className = 'x'; x.type = 'button'; x.textContent = '\u00d7';
+        x.setAttribute('aria-label', 'Remove this repayment'); x.style.padding = '0 4px';
+        x.onclick = async function () {
+          try { await call('DELETE', '/creditors/payment/' + e.payId); await refreshCred(); toast('Repayment removed'); }
+          catch (er) { toast('Could not remove: ' + er.message, true); }
+        };
+        s[2].appendChild(x);
+      }
+      L.appendChild(r);
     });
+    if (!$('cp_date').value) $('cp_date').value = today();
   }
+  $('cp_save').onclick = async function () {
+    var a = num($('cp_amt').value), d = $('cp_date').value, er = $('cp_err');
+    if (crSel == null) return;
+    if (!d) { er.textContent = 'Choose the date it was received.'; er.hidden = false; return; }
+    if (!(a > 0)) { er.textContent = 'Enter the amount repaid.'; er.hidden = false; return; }
+    er.hidden = true; this.disabled = true;
+    try {
+      await call('POST', '/creditors/' + crSel + '/payment', { date: d, amount: a, mode: $('cp_mode').value, note: $('cp_note').value });
+      $('cp_amt').value = ''; $('cp_note').value = '';
+      await refreshCred(); toast('Repayment saved.');
+    } catch (e) { er.textContent = e.message; er.hidden = false; }
+    this.disabled = false;
+  };
   function openAddCr(pre) {
     $('cr_form').hidden = false; $('cr_err').hidden = true;
     $('cr_name').value = typeof pre === 'string' ? pre : ''; $('cr_open').value = '';
