@@ -87,13 +87,13 @@
   }
 
   /* ---------------- views ---------------- */
-  var TITLES = { menu: ['Manager', 'Choose an option'], sheet: ['Manager', 'Balance sheet'], cred: ['Manager', 'Creditors accounts'], borr: ['Manager', 'Borrowings'], ownm: ['Owner', 'Choose an option'], cash: ['Manager', 'Cash management'] };
+  var TITLES = { menu: ['Manager', 'Choose an option'], sheet: ['Manager', 'Balance sheet'], cred: ['Manager', 'Creditors accounts'], borr: ['Manager', 'Borrowings'], ownm: ['Owner', 'Choose an option'], obs: ['Owner', 'Balance sheet'], cash: ['Manager', 'Cash management'] };
   var cashAdmin = false;
   function show(which) {
     if (VIEW === 'sheet' && which !== 'sheet') flush();
-    ['menu', 'sheet', 'cred', 'borr', 'ownm', 'cash'].forEach(function (k) { $(k).hidden = (k !== which); });
+    ['menu', 'sheet', 'cred', 'borr', 'ownm', 'obs', 'cash'].forEach(function (k) { $(k).hidden = (k !== which); });
     VIEW = which;
-    $('backBtn').innerHTML = (which === 'menu' || which === 'ownm') ? '&larr; Switch' : (which === 'cash' && cashAdmin) ? '&larr; Owner menu' : (which === 'cred' && cameFromSheet ? '&larr; Balance sheet' : '&larr; Manager');
+    $('backBtn').innerHTML = (which === 'menu' || which === 'ownm') ? '&larr; Switch' : ((which === 'cash' && cashAdmin) || which === 'obs') ? '&larr; Owner menu' : (which === 'cred' && cameFromSheet ? '&larr; Balance sheet' : '&larr; Manager');
     $('hTitle').textContent = (which === 'cash' && cashAdmin) ? 'Owner' : TITLES[which][0];
     $('hSub').textContent = (which === 'cash' && cashAdmin) ? 'Cash management Admin' : TITLES[which][1];
     cbClose();
@@ -114,7 +114,7 @@
   }
   $('backBtn').onclick = function () {
     if (VIEW === 'menu' || VIEW === 'ownm') { if (VIEW === 'ownm' && typeof ownerPasswordMem !== 'undefined') ownerPasswordMem = null; leaveManager(); return; }
-    if (VIEW === 'cash' && cashAdmin) { show('ownm'); return; }
+    if ((VIEW === 'cash' && cashAdmin) || VIEW === 'obs') { show('ownm'); return; }
     if (VIEW === 'cred' && cameFromSheet) { cameFromSheet = false; openSheet(); return; }
     cameFromSheet = false;
     show('menu');
@@ -137,6 +137,38 @@
     if (typeof enterApp === 'function') enterApp('owner');
   };
   $('ownCash').onclick = function () { cashAdmin = true; openCash(); };
+
+  /* ---------------- owner: balance sheet, cash in hand per day (view only) ---------------- */
+  var obsDays = [], obsMonth = '';
+  $('ownBs').onclick = async function () {
+    show('obs'); obsMonth = today().slice(0, 7);
+    $('obs_list').innerHTML = '<p class="note" style="margin:10px">Loading&hellip;</p>';
+    try { obsDays = (await cashCall('GET', '/days')).days; } catch (e) { obsDays = []; toast('Could not load the balance sheet. ' + e.message, true); }
+    if (obsDays.length && !obsDays.some(function (d) { return d.date.slice(0, 7) === obsMonth; })) obsMonth = obsDays[0].date.slice(0, 7);
+    renderObs();
+  };
+  function shiftMonth(m, k) { var y = +m.slice(0, 4), n = +m.slice(5, 7) - 1 + k; y += Math.floor(n / 12); n = ((n % 12) + 12) % 12; return y + '-' + String(n + 1).padStart(2, '0'); }
+  $('obs_prev').onclick = function () { obsMonth = shiftMonth(obsMonth, -1); renderObs(); };
+  $('obs_next').onclick = function () { obsMonth = shiftMonth(obsMonth, 1); renderObs(); };
+  function renderObs() {
+    $('obs_month').textContent = monthLabel(obsMonth);
+    $('obs_next').disabled = obsMonth >= today().slice(0, 7);
+    var rows = obsDays.filter(function (d) { return d.date.slice(0, 7) === obsMonth; });
+    $('obs_n').textContent = rows.length;
+    $('obs_last').textContent = rows.length ? fmt(rows[0].inHand) : '\u2014';
+    $('obs_lastd').textContent = rows.length ? dshort(rows[0].date) : '';
+    var L = $('obs_list');
+    if (!rows.length) { L.innerHTML = '<p class="note" style="margin:10px">No saved cash counts in this month.</p>'; return; }
+    L.innerHTML = '<div class="lg h"><span>Day</span><span>Morning</span><span>Afternoon</span><span>In hand</span></div>';
+    rows.forEach(function (d) {
+      var r = lgRow(), c = r.children;
+      c[0].textContent = dshort(d.date);
+      c[1].textContent = d.morning == null ? '\u2013' : fmt(d.morning);
+      c[2].textContent = d.afternoon == null ? '\u2013' : fmt(d.afternoon);
+      c[3].textContent = fmt(d.inHand); c[3].style.fontWeight = '700';
+      L.appendChild(r);
+    });
+  }
 
   /* ---------------- cash management ---------------- */
   function ownerHeaders() {

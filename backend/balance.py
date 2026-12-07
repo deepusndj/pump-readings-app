@@ -624,6 +624,23 @@ def cash_summary(x_owner_password: Optional[str] = Header(None)):
             "borrowedInSheets": round(borrowed_in_sheets, 2), "borrowedCash": round(borrowed_cash, 2), "movements": events}
 
 
+@router.get("/cash/days")
+def cash_days(x_owner_password: Optional[str] = Header(None)):
+    """Owner view of the balance sheet: for each day, the cash counted by each shift.
+    Cash in hand = the last saved cash count of the day (afternoon, else morning)."""
+    _require_owner(x_owner_password)
+    by_date = {}
+    for rec in db.bs_list_shifts():
+        if not _is_done(rec["data"], "3"):
+            continue
+        by_date.setdefault(rec["date"], {})[rec["shift"]] = round(_counted(rec["data"]), 2)
+    days = []
+    for date in sorted(by_date, reverse=True):
+        m, a = by_date[date].get("Morning"), by_date[date].get("Afternoon")
+        days.append({"date": date, "morning": m, "afternoon": a, "inHand": a if a is not None else m})
+    return {"days": days}
+
+
 @router.delete("/cash/deposit/{rid}")
 def remove_deposit(rid: int, x_owner_password: Optional[str] = Header(None)):
     _require_owner(x_owner_password)

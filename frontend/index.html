@@ -15,7 +15,7 @@
 <script>try{var v=localStorage.getItem("pr-view");if(window.innerWidth>=900&&(v==="pc"||(!v&&window.innerWidth>=1100)))document.documentElement.classList.add("pc")}catch(e){}</script>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css?v=20261204b">
-<link rel="stylesheet" href="manager.css?v=20261203a">
+<link rel="stylesheet" href="manager.css?v=20261207a">
 <link rel="stylesheet" href="view.css?v=20261202c">
 </head>
 <body>
@@ -91,7 +91,19 @@
         <div class="t">Cash management Admin</div>
         <div class="s">Cash received, deposits, borrowed cash and the balance in hand</div>
       </button>
+      <button class="card-btn" id="mgr_ownBs" style="border-left-color:var(--blue,#5B8FC4)">
+        <div class="t">Balance sheet</div>
+        <div class="s">Cash in hand for every day of the month</div>
+      </button>
     </div>
+  </section>
+
+  <!-- Owner: balance sheet, cash in hand for each day (view only) -->
+  <section id="mgr_obs" hidden>
+    <div class="obs-nav"><button type="button" id="mgr_obs_prev" aria-label="Previous month">&lsaquo;</button><b id="mgr_obs_month"></b><button type="button" id="mgr_obs_next" aria-label="Next month">&rsaquo;</button></div>
+    <div class="crsum" style="margin-top:0"><div><small>Cash in hand, last saved day</small><b id="mgr_obs_last">&mdash;</b><small id="mgr_obs_lastd"></small></div><div><small>Days saved this month</small><b id="mgr_obs_n">0</b></div></div>
+    <p class="note" style="margin-top:12px">Cash in hand is the cash counted at the end of the day (the afternoon shift&rsquo;s cash count). If only the morning is saved, that count is shown. Bank deposits are not taken off here.</p>
+    <div class="ledger" style="margin-top:12px" id="mgr_obs_list"></div>
   </section>
 
   <!-- Cash management (owner sees everything, the manager only the two forms and the entries made) -->
@@ -484,7 +496,7 @@
 <div class="fc-toast" id="fcToast"></div>
 
 <script src="app.js?v=20261204b"></script>
-<script src="manager.js?v=20261204a"></script>
+<script src="manager.js?v=20261207a"></script>
 <script src="gridpaste.js?v=20261202b"></script>
 <script src="view.js?v=20261202c"></script>
 </body>
