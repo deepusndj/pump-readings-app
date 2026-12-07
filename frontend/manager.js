@@ -150,22 +150,28 @@
   function shiftMonth(m, k) { var y = +m.slice(0, 4), n = +m.slice(5, 7) - 1 + k; y += Math.floor(n / 12); n = ((n % 12) + 12) % 12; return y + '-' + String(n + 1).padStart(2, '0'); }
   $('obs_prev').onclick = function () { obsMonth = shiftMonth(obsMonth, -1); renderObs(); };
   $('obs_next').onclick = function () { obsMonth = shiftMonth(obsMonth, 1); renderObs(); };
+  function sdiff(n) { n = Math.round(n * 100) / 100; return n > 0.004 ? '+' + fmt(n) : n < -0.004 ? '\u2212' + fmt(-n) : fmt(0); }
+  function tint(el, n) { el.style.color = n == null ? '' : n < -0.004 ? 'var(--alert)' : n > 0.004 ? '#5B8FC4' : ''; }
   function renderObs() {
     $('obs_month').textContent = monthLabel(obsMonth);
     $('obs_next').disabled = obsMonth >= today().slice(0, 7);
     var rows = obsDays.filter(function (d) { return d.date.slice(0, 7) === obsMonth; });
     $('obs_n').textContent = rows.length;
-    $('obs_last').textContent = rows.length ? fmt(rows[0].inHand) : '\u2014';
-    $('obs_lastd').textContent = rows.length ? dshort(rows[0].date) : '';
+    var net = 0, sh = 0, ov = 0;
+    rows.forEach(function (d) { net += d.diff; if (d.diff < -0.004) sh++; else if (d.diff > 0.004) ov++; });
+    net = Math.round(net * 100) / 100;
+    var nb = $('obs_last'); nb.textContent = rows.length ? sdiff(net) : '\u2014'; nb.style.color = net < -0.004 ? 'var(--alert)' : net > 0.004 ? '#5B8FC4' : '';
+    $('obs_lastd').textContent = rows.length ? (net < -0.004 ? 'short overall' : net > 0.004 ? 'excess overall' : 'balanced') : '';
+    $('obs_nd').textContent = rows.length ? sh + ' short \u00b7 ' + ov + ' excess' : '';
     var L = $('obs_list');
-    if (!rows.length) { L.innerHTML = '<p class="note" style="margin:10px">No saved cash counts in this month.</p>'; return; }
-    L.innerHTML = '<div class="lg h"><span>Day</span><span>Morning</span><span>Afternoon</span><span>In hand</span></div>';
+    if (!rows.length) { L.innerHTML = '<p class="note" style="margin:10px">No completed shifts in this month.</p>'; return; }
+    L.innerHTML = '<div class="lg h"><span>Day</span><span>Morning</span><span>Afternoon</span><span>Day total</span></div>';
     rows.forEach(function (d) {
       var r = lgRow(), c = r.children;
       c[0].textContent = dshort(d.date);
-      c[1].textContent = d.morning == null ? '\u2013' : fmt(d.morning);
-      c[2].textContent = d.afternoon == null ? '\u2013' : fmt(d.afternoon);
-      c[3].textContent = fmt(d.inHand); c[3].style.fontWeight = '700';
+      [[1, d.morning], [2, d.afternoon]].forEach(function (p) { c[p[0]].textContent = p[1] == null ? '\u2013' : sdiff(p[1]); tint(c[p[0]], p[1]); });
+      c[3].textContent = sdiff(d.diff); c[3].style.fontWeight = '700'; tint(c[3], d.diff);
+      var sm = document.createElement('small'); sm.textContent = d.diff < -0.004 ? 'short' : d.diff > 0.004 ? 'excess' : 'balanced'; c[3].appendChild(sm);
       L.appendChild(r);
     });
   }

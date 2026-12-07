@@ -16,6 +16,7 @@ Data:
 Creditor figures (charged / paid back / owing) are always computed from the
 saved Sales/income step of each shift, so they can never drift from the sheets.
 """
+import math
 import datetime
 import os
 import re
@@ -624,20 +625,42 @@ def cash_summary(x_owner_password: Optional[str] = Header(None)):
             "borrowedInSheets": round(borrowed_in_sheets, 2), "borrowedCash": round(borrowed_cash, 2), "movements": events}
 
 
+def _shift_difference(d: dict) -> float:
+    """Counted cash minus the cash that should be in hand, exactly as the balance sheet's Result
+    shows it (sales - card/UPI/creditors/fleet - expenses - testing fuel - salary + money received
+    - returned loans + opening float)."""
+    f = d.get("f") or {}
+
+    def col(name, i):
+        return sum(_num(r[i]) for r in d.get(name, []) if isinstance(r, list) and len(r) > i)
+    sales = sum(_num(f.get(k)) for k in ("s_petrol", "s_diesel", "s_gas", "s_oil", "s_bw")) + col("osale", 1)
+    not_cash = _num(f.get("s_card")) + col("accs", 1) + _num(f.get("s_fleet"))
+    test = sum(_num(f.get("tl_" + k)) * _num(f.get("tr_" + k)) for k in ("petrol", "diesel"))
+    borrowed = col("borrows", 1)
+    if not d.get("borrows"):
+        borrowed = _num(f.get("r_borrow"))
+    recv = col("oths", 1) + col("reps", 1) + borrowed
+    expected = (sales - not_cash - col("exps", 1) - test - col("sals", 2) + recv - col("rets", 1)
+                + _num(f.get("float")))
+    counted = _counted(d)
+    return round(counted - expected, 2)
+
+
 @router.get("/cash/days")
 def cash_days(x_owner_password: Optional[str] = Header(None)):
-    """Owner view of the balance sheet: for each day, the cash counted by each shift.
-    Cash in hand = the last saved cash count of the day (afternoon, else morning)."""
+    """Owner view of the balance sheet: for each day, how much cash was short (negative) or
+    in excess (positive) per shift, and for the day. Only shifts with all three steps done."""
     _require_owner(x_owner_password)
     by_date = {}
     for rec in db.bs_list_shifts():
-        if not _is_done(rec["data"], "3"):
+        d = rec["data"]
+        if not (_is_done(d, "1") and _is_done(d, "2") and _is_done(d, "3")):
             continue
-        by_date.setdefault(rec["date"], {})[rec["shift"]] = round(_counted(rec["data"]), 2)
+        by_date.setdefault(rec["date"], {})[rec["shift"]] = _shift_difference(d)
     days = []
     for date in sorted(by_date, reverse=True):
         m, a = by_date[date].get("Morning"), by_date[date].get("Afternoon")
-        days.append({"date": date, "morning": m, "afternoon": a, "inHand": a if a is not None else m})
+        days.append({"date": date, "morning": m, "afternoon": a, "diff": round((m or 0) + (a or 0), 2)})
     return {"days": days}
 
 

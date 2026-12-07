@@ -751,7 +751,7 @@ async def no_stale_frontend(request, call_next):
     return resp
 
 
-# Frontend build: 2026-12-07a (Owner balance sheet: cash in hand per day).
+# Frontend build: 2026-12-07b (Owner balance sheet: short or excess cash per day).
 # frontend files change, so Render (rootDir: backend) still redeploys.
 FRONTEND_DIR = os.path.join(os.path.dirname(__file__), "..", "frontend")
 if os.path.isdir(FRONTEND_DIR):
