@@ -15,7 +15,7 @@
 <script>try{var v=localStorage.getItem("pr-view");if(window.innerWidth>=900&&(v==="pc"||(!v&&window.innerWidth>=1100)))document.documentElement.classList.add("pc")}catch(e){}</script>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css?v=20261204b">
-<link rel="stylesheet" href="manager.css?v=20261207a">
+<link rel="stylesheet" href="manager.css?v=20261209a">
 <link rel="stylesheet" href="view.css?v=20261202c">
 </head>
 <body>
@@ -95,7 +95,18 @@
         <div class="t">Balance sheet</div>
         <div class="s">Short or excess cash for every day of the month</div>
       </button>
+      <button class="card-btn" id="mgr_ownDaily" style="border-left-color:var(--ok)">
+        <div class="t">Daily report</div>
+        <div class="s">Litres, sales, costs, stock, short or excess and deposits for each day</div>
+      </button>
     </div>
+  </section>
+
+  <!-- Owner: daily report -->
+  <section id="mgr_odr" hidden>
+    <div class="obs-nav"><button type="button" id="mgr_odr_prev" aria-label="Previous month">&lsaquo;</button><b id="mgr_odr_month"></b><button type="button" id="mgr_odr_next" aria-label="Next month">&rsaquo;</button></div>
+    <div class="ledger" style="margin-top:12px" id="mgr_odr_list"></div>
+    <p class="note" style="margin-top:12px">Tap a day to see more. Sales come from saved balance sheets (steps 1 and 2). Short or excess needs all three steps done.</p>
   </section>
 
   <!-- Owner: balance sheet, cash in hand for each day (view only) -->
@@ -139,6 +150,7 @@
       <div class="actions" style="grid-template-columns:1fr"><button class="primary" id="mgr_cb_save">Save borrowed cash</button></div>
       <p style="color:var(--faint);font-size:12px;margin:8px 0 0">Cash taken in by hand, not through the balance sheet. It appears in Borrowings under this name.</p>
     </div>
+    <div class="mgr-adm" id="mgr_ca_removed"></div>
     <h2 class="mgr-adm">Month by month</h2>
     <div class="mgr-adm" id="mgr_ca_months"></div>
     <h2 class="mgr-mg">Entries you have made</h2>
@@ -414,6 +426,11 @@
           <div class="line strong"><span>Cash that should be in hand</span><span id="mgr_y_expected">₹0.00</span></div>
           <div class="line strong"><span>Cash counted</span><span id="mgr_y_counted">₹0.00</span></div>
           <div class="verdict idle" id="mgr_verdict"><div class="big" id="mgr_v_big">&mdash;</div><div class="lbl" id="mgr_v_lbl"></div></div>
+          <div id="mgr_reasonBox" class="reasonbox" hidden>
+            <label for="mgr_rs_cat">Why is the cash <span id="mgr_rs_word">short</span>? <span class="pill">the owner will see this</span></label>
+            <select id="mgr_rs_cat"><option value="">Choose a reason</option><option>Counting mistake</option><option>Change given wrongly</option><option>Cash taken out</option><option>Not sure</option><option>Other</option></select>
+            <input id="mgr_rs_note" placeholder="Add a few words (optional)" maxlength="200" autocomplete="off">
+          </div>
           <div class="meter"><span id="mgr_m_label">Pump meters for the day</span><span><b id="mgr_m_sales">&mdash;</b> vs <b id="mgr_m_meter">&mdash;</b> &middot; <b id="mgr_m_diff">&mdash;</b></span></div>
         </div>
       </div>
@@ -496,7 +513,7 @@
 <div class="fc-toast" id="fcToast"></div>
 
 <script src="app.js?v=20261204b"></script>
-<script src="manager.js?v=20261207b"></script>
+<script src="manager.js?v=20261209a"></script>
 <script src="gridpaste.js?v=20261202b"></script>
 <script src="view.js?v=20261202c"></script>
 </body>

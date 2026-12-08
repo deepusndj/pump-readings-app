@@ -36,6 +36,7 @@ SIMPLE_FIELDS = ["float", "s_petrol", "s_diesel", "s_gas", "s_oil", "s_bw", "s_c
 # row-list name -> number of columns the client sends for each row
 ROW_LISTS = {"osale": 2, "reps": 2, "accs": 2, "oths": 2, "borrows": 2, "rets": 2, "exps": 2, "sals": 3}
 MAX_ROWS = 100
+REASON_CATS = ("Counting mistake", "Change given wrongly", "Cash taken out", "Not sure", "Other")
 MAX_TEXT = 80
 COUNT_SLOTS = 7  # 6 note sizes + coins
 
@@ -99,6 +100,10 @@ def clean_shift_data(raw: dict) -> dict:
                 row[1] = "Advance" if row[1] == "Advance" else "Salary"
             cleaned.append(row)
         out[name] = cleaned
+    rs = raw.get("reason") if isinstance(raw.get("reason"), dict) else {}
+    cat = _text(rs.get("cat"))
+    out["reason"] = {"cat": cat if cat in REASON_CATS else "",
+                     "note": str(rs.get("note") or "").strip()[:200]}
     prog = raw.get("prog") if isinstance(raw.get("prog"), dict) else {}
     done_in = prog.get("done") if isinstance(prog.get("done"), dict) else {}
 
@@ -577,13 +582,25 @@ def add_cash_borrow(body: CashBorrowBody):
     return {"ok": True, "id": row["id"]}
 
 
+REMOVE_WINDOW_HOURS = 24
+
+
+def _can_remove(row: dict) -> bool:
+    """A manager may take back an entry only within a day of entering it."""
+    try:
+        at = datetime.datetime.fromisoformat(str(row.get("at", "")).rstrip("Z"))
+    except ValueError:
+        return False
+    return (datetime.datetime.utcnow() - at) < datetime.timedelta(hours=REMOVE_WINDOW_HOURS)
+
+
 @router.get("/cash/entries")
 def cash_entries():
     """What the manager sees: the deposits and borrowed cash entered, no balances."""
-    out = [{"kind": "deposit", "id": d["id"], "date": d["date"], "amount": d["amount"], "note": d.get("note", "")}
-           for d in _deposits()]
-    out += [{"kind": "borrow", "id": b["id"], "date": b["date"], "amount": b["amount"], "name": b["name"]}
-            for b in _cash_borrows()]
+    out = [{"kind": "deposit", "id": d["id"], "date": d["date"], "amount": d["amount"], "note": d.get("note", ""),
+            "canRemove": _can_remove(d)} for d in _deposits()]
+    out += [{"kind": "borrow", "id": b["id"], "date": b["date"], "amount": b["amount"], "name": b["name"],
+             "canRemove": _can_remove(b)} for b in _cash_borrows()]
     out.sort(key=lambda e: (e["date"], e["id"]), reverse=True)
     return {"entries": out}
 
@@ -652,35 +669,111 @@ def cash_days(x_owner_password: Optional[str] = Header(None)):
     in excess (positive) per shift, and for the day. Only shifts with all three steps done."""
     _require_owner(x_owner_password)
     by_date = {}
+    reasons = {}
     for rec in db.bs_list_shifts():
         d = rec["data"]
         if not (_is_done(d, "1") and _is_done(d, "2") and _is_done(d, "3")):
             continue
         by_date.setdefault(rec["date"], {})[rec["shift"]] = _shift_difference(d)
+        rs = d.get("reason") or {}
+        reasons.setdefault(rec["date"], {})[rec["shift"]] = {"cat": rs.get("cat", ""), "note": rs.get("note", "")}
     days = []
     for date in sorted(by_date, reverse=True):
         m, a = by_date[date].get("Morning"), by_date[date].get("Afternoon")
-        days.append({"date": date, "morning": m, "afternoon": a, "diff": round((m or 0) + (a or 0), 2)})
+        days.append({"date": date, "morning": m, "afternoon": a, "diff": round((m or 0) + (a or 0), 2),
+                     "reasonMorning": reasons[date].get("Morning"), "reasonAfternoon": reasons[date].get("Afternoon")})
     return {"days": days}
+
+
+def _log_removed(kind: str, row: dict, by: str):
+    log = [x for x in _list_setting("bs_cash_removed") if isinstance(x, dict)]
+    log.append({"kind": kind, "date": row.get("date"), "amount": row.get("amount"),
+                "who": row.get("name") or row.get("note") or "", "enteredAt": row.get("at", ""),
+                "removedAt": _now(), "by": by})
+    db.set_setting("bs_cash_removed", log[-500:])
+
+
+def _remove_cash(setting: str, kind: str, rid: int, owner_pw: Optional[str]):
+    rows = [r for r in _list_setting(setting) if isinstance(r, dict)]
+    row = next((r for r in rows if r.get("id") == rid), None)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Entry not found")
+    if owner_pw:
+        _require_owner(owner_pw)
+        by = "Owner"
+    else:
+        if not _can_remove(row):
+            raise HTTPException(status_code=403, detail="This entry is more than a day old. Ask the owner to remove it.")
+        by = "Manager"
+    db.set_setting(setting, [r for r in rows if r.get("id") != rid])
+    _log_removed(kind, row, by)
+    return {"ok": True}
 
 
 @router.delete("/cash/deposit/{rid}")
 def remove_deposit(rid: int, x_owner_password: Optional[str] = Header(None)):
-    _require_owner(x_owner_password)
-    rows = _deposits()
-    keep = [r for r in rows if r.get("id") != rid]
-    if len(keep) == len(rows):
-        raise HTTPException(status_code=404, detail="Deposit not found")
-    db.set_setting("bs_deposits", keep)
-    return {"ok": True}
+    return _remove_cash("bs_deposits", "deposit", rid, x_owner_password)
 
 
 @router.delete("/cash/borrow/{rid}")
 def remove_cash_borrow(rid: int, x_owner_password: Optional[str] = Header(None)):
+    return _remove_cash("bs_cash_borrows", "borrow", rid, x_owner_password)
+
+
+@router.get("/cash/removed")
+def cash_removed(x_owner_password: Optional[str] = Header(None)):
     _require_owner(x_owner_password)
-    rows = _cash_borrows()
-    keep = [r for r in rows if r.get("id") != rid]
-    if len(keep) == len(rows):
-        raise HTTPException(status_code=404, detail="Entry not found")
-    db.set_setting("bs_cash_borrows", keep)
-    return {"ok": True}
+    return {"removed": list(reversed([x for x in _list_setting("bs_cash_removed") if isinstance(x, dict)]))}
+
+
+@router.get("/daily/{month}")
+def daily_report(month: str, x_owner_password: Optional[str] = Header(None)):
+    """Owner's one-line-per-day report for a month (YYYY-MM)."""
+    _require_owner(x_owner_password)
+    if not re.fullmatch(r"\d{4}-\d{2}", month or ""):
+        raise HTTPException(status_code=400, detail="Month must look like 2026-12")
+    lo, hi = month + "-01", month + "-31"
+    days = {}
+
+    def day(d):
+        return days.setdefault(d, {"date": d, "litres": None, "sales": 0.0, "costs": 0.0, "costItems": 0,
+                                   "stock": False, "deposits": 0.0, "morning": None, "afternoon": None,
+                                   "reasons": []})
+    for r in db.list_readings(lo, hi):
+        t = r.get("totals") or {}
+        day(r["date"])["litres"] = {"petrol": round(float(t.get("petrol") or 0), 2),
+                                    "diesel": round(float(t.get("diesel") or 0), 2)}
+    for rec in db.bs_list_shifts():
+        if not (lo <= rec["date"] <= hi):
+            continue
+        d = rec["data"]
+        e = day(rec["date"])
+        if _is_done(d, "1") and _is_done(d, "2"):
+            f = d.get("f") or {}
+            e["sales"] += sum(_num(f.get(k)) for k in ("s_petrol", "s_diesel", "s_gas", "s_oil", "s_bw")) \
+                + sum(_num(r[1]) for r in d.get("osale", []) if isinstance(r, list) and len(r) > 1)
+        if _is_done(d, "1") and _is_done(d, "2") and _is_done(d, "3"):
+            diff = _shift_difference(d)
+            e["morning" if rec["shift"] == "Morning" else "afternoon"] = diff
+            rs = d.get("reason") or {}
+            if abs(diff) >= 0.5:
+                e["reasons"].append({"shift": rec["shift"], "diff": diff, "cat": rs.get("cat", ""), "note": rs.get("note", "")})
+    for c in db.list_costs(lo, hi):
+        e = day(c["date"])
+        items = c.get("items") or []
+        e["costs"] = round(sum(_num(i.get("amount")) for i in items), 2)
+        e["costItems"] = len(items)
+    for s_ in db.list_stock(lo, hi):
+        day(s_["date"])["stock"] = True
+    for x in _deposits():
+        if lo <= x["date"] <= hi:
+            day(x["date"])["deposits"] += _num(x["amount"])
+    out = []
+    for d in sorted(days, reverse=True):
+        e = days[d]
+        e["sales"] = round(e["sales"], 2)
+        e["deposits"] = round(e["deposits"], 2)
+        parts = [v for v in (e["morning"], e["afternoon"]) if v is not None]
+        e["diff"] = round(sum(parts), 2) if parts else None
+        out.append(e)
+    return {"month": month, "days": out}

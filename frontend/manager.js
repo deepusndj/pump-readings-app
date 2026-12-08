@@ -87,13 +87,13 @@
   }
 
   /* ---------------- views ---------------- */
-  var TITLES = { menu: ['Manager', 'Choose an option'], sheet: ['Manager', 'Balance sheet'], cred: ['Manager', 'Creditors accounts'], borr: ['Manager', 'Borrowings'], ownm: ['Owner', 'Choose an option'], obs: ['Owner', 'Balance sheet'], cash: ['Manager', 'Cash management'] };
+  var TITLES = { menu: ['Manager', 'Choose an option'], sheet: ['Manager', 'Balance sheet'], cred: ['Manager', 'Creditors accounts'], borr: ['Manager', 'Borrowings'], ownm: ['Owner', 'Choose an option'], obs: ['Owner', 'Balance sheet'], odr: ['Owner', 'Daily report'], cash: ['Manager', 'Cash management'] };
   var cashAdmin = false;
   function show(which) {
     if (VIEW === 'sheet' && which !== 'sheet') flush();
-    ['menu', 'sheet', 'cred', 'borr', 'ownm', 'obs', 'cash'].forEach(function (k) { $(k).hidden = (k !== which); });
+    ['menu', 'sheet', 'cred', 'borr', 'ownm', 'obs', 'odr', 'cash'].forEach(function (k) { $(k).hidden = (k !== which); });
     VIEW = which;
-    $('backBtn').innerHTML = (which === 'menu' || which === 'ownm') ? '&larr; Switch' : ((which === 'cash' && cashAdmin) || which === 'obs') ? '&larr; Owner menu' : (which === 'cred' && cameFromSheet ? '&larr; Balance sheet' : '&larr; Manager');
+    $('backBtn').innerHTML = (which === 'menu' || which === 'ownm') ? '&larr; Switch' : ((which === 'cash' && cashAdmin) || which === 'obs' || which === 'odr') ? '&larr; Owner menu' : (which === 'cred' && cameFromSheet ? '&larr; Balance sheet' : '&larr; Manager');
     $('hTitle').textContent = (which === 'cash' && cashAdmin) ? 'Owner' : TITLES[which][0];
     $('hSub').textContent = (which === 'cash' && cashAdmin) ? 'Cash management Admin' : TITLES[which][1];
     cbClose();
@@ -114,7 +114,7 @@
   }
   $('backBtn').onclick = function () {
     if (VIEW === 'menu' || VIEW === 'ownm') { if (VIEW === 'ownm' && typeof ownerPasswordMem !== 'undefined') ownerPasswordMem = null; leaveManager(); return; }
-    if ((VIEW === 'cash' && cashAdmin) || VIEW === 'obs') { show('ownm'); return; }
+    if ((VIEW === 'cash' && cashAdmin) || VIEW === 'obs' || VIEW === 'odr') { show('ownm'); return; }
     if (VIEW === 'cred' && cameFromSheet) { cameFromSheet = false; openSheet(); return; }
     cameFromSheet = false;
     show('menu');
@@ -173,6 +173,62 @@
       c[3].textContent = sdiff(d.diff); c[3].style.fontWeight = '700'; tint(c[3], d.diff);
       var sm = document.createElement('small'); sm.textContent = d.diff < -0.004 ? 'short' : d.diff > 0.004 ? 'excess' : 'balanced'; c[3].appendChild(sm);
       L.appendChild(r);
+      [['Morning', d.morning, d.reasonMorning], ['Afternoon', d.afternoon, d.reasonAfternoon]].forEach(function (p) {
+        if (p[1] == null || Math.abs(p[1]) < 0.5) return;
+        var ln = document.createElement('div'), rs = p[2] || {}, txt = [rs.cat, rs.note].filter(Boolean).join(' \u2013 ');
+        ln.className = 'rsline' + (txt ? '' : ' none');
+        ln.textContent = p[0] + ' ' + sdiff(p[1]) + ': ' + (txt || 'No reason given');
+        L.appendChild(ln);
+      });
+    });
+  }
+
+  /* ---------------- owner: daily report ---------------- */
+  var odrDays = [], odrMonth = '', odrOpen = {};
+  $('ownDaily').onclick = async function () {
+    show('odr'); odrMonth = today().slice(0, 7); await loadOdr();
+  };
+  $('odr_prev').onclick = function () { odrMonth = shiftMonth(odrMonth, -1); loadOdr(); };
+  $('odr_next').onclick = function () { odrMonth = shiftMonth(odrMonth, 1); loadOdr(); };
+  async function loadOdr() {
+    $('odr_month').textContent = monthLabel(odrMonth);
+    $('odr_next').disabled = odrMonth >= today().slice(0, 7);
+    $('odr_list').innerHTML = '<p class="note" style="margin:10px">Loading&hellip;</p>';
+    try {
+      var res = await fetch('/api/bs/daily/' + odrMonth, { headers: ownerHeaders() });
+      if (!res.ok) throw new Error('Request failed (' + res.status + ')');
+      odrDays = (await res.json()).days;
+    } catch (e) { odrDays = []; toast('Could not load the daily report. ' + e.message, true); }
+    renderOdr();
+  }
+  function renderOdr() {
+    var L = $('odr_list'); L.innerHTML = '';
+    if (!odrDays.length) { L.innerHTML = '<p class="note" style="margin:10px">Nothing entered in this month.</p>'; return; }
+    odrDays.forEach(function (d) {
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'dr-sum';
+      var lit = d.litres ? d.litres.petrol + d.litres.diesel : null;
+      var diffTxt = d.diff == null ? 'no count' : sdiff(d.diff);
+      b.innerHTML = '<b></b><b class="df"></b><small></small><small class="df2"></small>';
+      b.children[0].textContent = dshort(d.date);
+      b.children[1].textContent = diffTxt; tint(b.children[1], d.diff);
+      b.children[2].textContent = (lit == null ? 'No readings' : lit.toFixed(1) + ' L') + ' \u00b7 Sales ' + fmt(d.sales);
+      b.children[3].textContent = d.diff == null ? '' : d.diff < -0.004 ? 'short' : d.diff > 0.004 ? 'excess' : 'balanced';
+      b.onclick = function () { odrOpen[d.date] = !odrOpen[d.date]; renderOdr(); };
+      L.appendChild(b);
+      if (odrOpen[d.date]) {
+        var x = document.createElement('div'); x.className = 'dr-det';
+        function row(k, v) { var r = document.createElement('div'); r.innerHTML = '<span></span><b></b>'; r.children[0].textContent = k; r.children[1].textContent = v; x.appendChild(r); }
+        row('Petrol litres', d.litres ? d.litres.petrol.toFixed(2) : '\u2013');
+        row('Diesel litres', d.litres ? d.litres.diesel.toFixed(2) : '\u2013');
+        row('Sales', fmt(d.sales));
+        row('Costs (' + d.costItems + ' items)', fmt(d.costs));
+        row('Stock dip entered', d.stock ? 'Yes' : 'No');
+        row('Morning short/excess', d.morning == null ? '\u2013' : sdiff(d.morning));
+        row('Afternoon short/excess', d.afternoon == null ? '\u2013' : sdiff(d.afternoon));
+        row('Deposited to bank', fmt(d.deposits));
+        (d.reasons || []).forEach(function (r) { row(r.shift + ' reason', [r.cat, r.note].filter(Boolean).join(' \u2013 ') || 'No reason given'); });
+        L.appendChild(x);
+      }
     });
   }
 
@@ -208,7 +264,7 @@
   }
   async function renderCash() {
     cashPanels();
-    var L = $('ca_mine');
+    var L = $('ca_mine'), oldn = $('rmnote'); if (oldn) oldn.remove();
     try {
       if (cashAdmin) {
         var d = await cashCall('GET', '/summary');
@@ -219,6 +275,7 @@
         if (d.borrowedCash > 0) parts.push(fmt(d.borrowedCash) + ' borrowed here as cash is included in cash received');
         var bn = $('ca_borrow'); bn.hidden = !parts.length; bn.textContent = parts.join('. ') + '.';
         renderMonths(d.movements);
+        try { renderRemoved((await cashCall('GET', '/removed')).removed); } catch (e3) { }
       } else {
         var m = await cashCall('GET', '/entries');
         L.innerHTML = '<div class="lg h"><span>Date</span><span>Type</span><span>Amount</span><span></span></div>';
@@ -227,11 +284,26 @@
           c[0].textContent = dshort(e.date); c[1].textContent = e.kind === 'deposit' ? 'Deposit' : 'Borrowed';
           var t = e.kind === 'deposit' ? e.note : e.name;
           if (t) { var sm = document.createElement('small'); sm.textContent = t; c[1].appendChild(sm); }
-          c[2].textContent = fmt(e.amount); L.appendChild(r);
+          c[2].textContent = fmt(e.amount);
+          if (e.canRemove) c[3].appendChild(removeBtn('Remove this entry', function () { return cashCall('DELETE', (e.kind === 'deposit' ? '/deposit/' : '/borrow/') + e.id); }));
+          L.appendChild(r);
         });
         if (!m.entries.length) L.innerHTML = '<p class="note" style="margin:10px">Nothing entered yet.</p>';
+        else if (m.entries.some(function (e) { return e.canRemove; })) L.insertAdjacentHTML('afterend', '<p class="note mgr-mg" id="mgr_rmnote" style="margin-top:8px">Entered something wrong? Tap &times; within 24 hours to take it back. Older entries need the owner.</p>');
       }
     } catch (e) { toast('Could not load cash management. ' + e.message, true); }
+  }
+  function renderRemoved(list) {
+    var box = $('ca_removed'); box.innerHTML = '';
+    if (!list.length) return;
+    var h = document.createElement('h2'); h.textContent = 'Removed entries'; box.appendChild(h);
+    var w = document.createElement('div'); w.className = 'rmlog';
+    list.slice(0, 20).forEach(function (x) {
+      var r = document.createElement('div');
+      r.textContent = (x.by || 'Someone') + ' removed ' + (x.kind === 'deposit' ? 'a deposit' : 'borrowed cash') + ' of ' + fmt(x.amount) + (x.who ? ' (' + x.who + ')' : '') + ' dated ' + dshort(x.date) + ' on ' + dshort((x.removedAt || '').slice(0, 10)) + '.';
+      w.appendChild(r);
+    });
+    box.appendChild(w);
   }
   var caOpen = {};
   function monthLabel(m) {
@@ -271,6 +343,7 @@
           else { sm.textContent = e.note || 'Bank deposit'; c[2].textContent = fmt(e.amount); }
           c[0].appendChild(sm);
           c[3].textContent = fmt(e.balance); if (e.balance < -0.004) c[3].style.color = 'var(--alert)';
+          if (e.kind === 'deposit' || e.kind === 'borrow') c[0].appendChild(removeBtn('Remove this entry', function () { return cashCall('DELETE', (e.kind === 'deposit' ? '/deposit/' : '/borrow/') + e.id); }));
           card.appendChild(r);
         });
         var t = document.createElement('div'); t.className = 'lg'; t.style.cssText = 'background:var(--raised);font-weight:600';
@@ -710,6 +783,7 @@
     else if (diff === 0) { v.className = 'verdict ok'; $('v_big').textContent = fmt(0); $('v_lbl').textContent = 'Balanced. The cash matches.'; }
     else if (diff > 0) { v.className = 'verdict over'; $('v_big').textContent = '+' + fmt(diff); $('v_lbl').textContent = 'Over. There is more cash than expected.'; }
     else { v.className = 'verdict short'; $('v_big').textContent = fmt(diff); $('v_lbl').textContent = 'Short. Cash is missing from the till.'; }
+    var rb = $('reasonBox'); rb.hidden = !(any && diff !== 0); $('rs_word').textContent = diff > 0 ? 'over' : 'short';
     renderMeter(fuel);
   }
 
@@ -771,6 +845,7 @@
       f: f, counts: [].map.call(cc.querySelectorAll('input'), function (i) { return i.value; }),
       osale: rowsOf(osale, ['.os-d', '.os-a']), reps: rowsOf(reps, ['.rp-d', '.rp-a']), accs: rowsOf(accs, ['.a-d', '.a-a']),
       oths: rowsOf(oths, ['.o-d', '.o-a']), borrows: rowsOf(borrows, ['.b-d', '.b-a']), rets: rowsOf(rets, ['.rt-d', '.rt-a']), exps: rowsOf(exps, ['.e-d', '.e-a']), sals: rowsOf(sals, ['.s-d', '.s-t', '.s-a']),
+      reason: { cat: $('rs_cat').value, note: $('rs_note').value },
       prog: JSON.parse(JSON.stringify(prog))
     };
   }
@@ -805,6 +880,7 @@
       prog = { open: d.prog.open, s1: d.prog.s1 || 1, s2: d.prog.s2 || 1, done: { 1: !!(d.prog.done && d.prog.done['1']), 2: !!(d.prog.done && d.prog.done['2']), 3: !!(d.prog.done && d.prog.done['3']) } };
       if (prog.done[1]) prog.s1 = 3; if (prog.done[2]) prog.s2 = 3;
     } else prog = blankProg();
+    var rs = d.reason || {}; $('rs_cat').value = rs.cat || ''; $('rs_note').value = rs.note || '';
     touched = false; touched1 = false;
   }
   async function onPick(force) {
@@ -840,7 +916,7 @@
   function onEdit(e) {
     var t = e.target; if (!$('sheet').contains(t) || t.id === 'mgr_date' || t.id === 'mgr_shift' || !curKey) return;
     if (synth) { refresh(); return; }   // a name box losing focus only re-checks the field, it does not edit
-    var body = t.closest && t.closest('.st-body');
+    var body = (t.id === 'mgr_rs_cat' || t.id === 'mgr_rs_note') ? null : t.closest && t.closest('.st-body');
     if (body) { var n = +body.dataset.n; if (prog.done[n]) prog.done[n] = false; }
     edited();
   }
