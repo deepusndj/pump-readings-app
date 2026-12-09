@@ -6,7 +6,7 @@
   var role = null, view = 'chooser', group = null, tab = null, monthIx = 2, openId = null, adding = false;
   var items = [], report = null;
   var GROUPS = { oil: ['Engine oil', '2T oil, 15W40, 20W40 and brake fluid'], water: ['Battery water', '1000 ml and 5000 ml'] };
-  var TABS = { employee: [['sales', 'Sales'], ['recv', 'Stock received']], owner: [['summary', 'Summary'], ['stock', 'Stock'], ['sales', 'Sales'], ['analysis', 'Analysis']] };
+  var TABS = { employee: [['sales', 'Sales'], ['recv', 'Stock received']], owner: [['summary', 'Summary'], ['stock', 'Stock'], ['rates', 'Rates'], ['sales', 'Sales'], ['analysis', 'Analysis']] };
 
   function el(tag, cls, html) { var e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; }
   function txt(tag, cls, t) { var e = el(tag, cls); e.textContent = t; return e; }
@@ -83,7 +83,7 @@
     var body = el('div', 'op-body'); root.appendChild(body);
     if (!(await load())) return;
     body.innerHTML = '';
-    var fn = role === 'owner' ? { summary: vSummary, stock: vStock, sales: vSales, analysis: vAnalysis }[tab] : { sales: vSalesEntry, recv: vRecv }[tab];
+    var fn = role === 'owner' ? { summary: vSummary, stock: vStock, rates: vRates, sales: vSales, analysis: vAnalysis }[tab] : { sales: vSalesEntry, recv: vRecv }[tab];
     fn(body);
   }
   function byField() {
@@ -198,7 +198,7 @@
   function sum(f) { return report.items.reduce(function (a, i) { return a + f(i); }, 0); }
   function vSummary(m) {
     monthChips(m);
-    var rev = sum(function (i) { return i.sold[monthIx] * i.price; }), profit = sum(function (i) { return i.sold[monthIx] * (i.price - i.cost); });
+    var rev = sum(function (i) { return i.value[monthIx]; }), profit = sum(function (i) { return i.profit[monthIx]; });
     var g = el('div', 'op-kpis');
     [['Units sold', sum(function (i) { return i.sold[monthIx]; })], ['Sales', money(rev)], ['Net profit', money(profit)], ['Stock at cost', money(sum(function (i) { return Math.max(0, i.stock) * i.cost; }))]]
       .forEach(function (x) { g.appendChild(el('div', 'op-kpi', '<small>' + x[0] + '</small><b>' + x[1] + '</b>')); });
@@ -257,15 +257,37 @@
     });
     wrap.appendChild(tb); return wrap;
   }
+  function vRates(m) {
+    m.appendChild(txt('div', 'op-label', 'Selling and buying price for each item'));
+    var rows = [];
+    report.items.forEach(function (i) {
+      var g = el('div', 'op-two');
+      var a = field('Selling price', 'p'), b = field('Buying price', 'c');
+      a.querySelector('input').value = i.price || ''; b.querySelector('input').value = i.cost || '';
+      g.appendChild(a); g.appendChild(b); rows.push([i, a.querySelector('input'), b.querySelector('input')]);
+      var c = itemCard(i, g), q = c.querySelector('.op-qty'); q.textContent = i.priceSet ? '' : 'Price not set'; if (!i.priceSet) q.classList.add('low'); m.appendChild(c);
+    });
+    m.appendChild(txt('p', 'op-note', 'A new price applies to sales entered from now on. Sales already saved keep the price they were entered at.'));
+    var save = txt('button', 'op-save', 'Save rates'); m.appendChild(save);
+    save.onclick = async function () {
+      var bad = rows.find(function (r) { return !num(r[1].value) && r[0].priceSet; });
+      if (bad) return status(m, 'The selling price for ' + bad[0].name + ' ' + bad[0].size + ' cannot be empty.', true);
+      save.disabled = true;
+      try {
+        var r = await call('PUT', '/rates', { rates: rows.map(function (x) { return { item: x[0].id, price: num(x[1].value), cost: num(x[2].value) }; }) }, true);
+        toast(r.changed ? 'Rates saved for ' + r.changed + ' item' + (r.changed > 1 ? 's' : '') : 'No rates changed'); render();
+      } catch (e) { status(m, e.message, true); } save.disabled = false;
+    };
+  }
   function vSales(m) {
     monthChips(m);
-    m.appendChild(table(['Item', 'Sold', 'Sales'], report.items.map(function (i) { return [i.name + ' ' + i.size, i.sold[monthIx], money(i.sold[monthIx] * i.price)]; }),
-      ['Total', sum(function (i) { return i.sold[monthIx]; }), money(sum(function (i) { return i.sold[monthIx] * i.price; }))]));
-    m.appendChild(txt('p', 'op-note', 'At each item’s current selling price.'));
+    m.appendChild(table(['Item', 'Sold', 'Sales'], report.items.map(function (i) { return [i.name + ' ' + i.size, i.sold[monthIx], money(i.value[monthIx])]; }),
+      ['Total', sum(function (i) { return i.sold[monthIx]; }), money(sum(function (i) { return i.value[monthIx]; }))]));
+    m.appendChild(txt('p', 'op-note', 'Each sale is counted at the selling price it was entered with.'));
   }
   function vAnalysis(m) {
     monthChips(m);
-    m.appendChild(table(['Item', 'Cost', 'Price', 'Profit'], report.items.map(function (i) { return [i.name + ' ' + i.size, money(i.cost), money(i.price), money(i.sold[monthIx] * (i.price - i.cost))]; }),
-      ['Total', '', '', money(sum(function (i) { return i.sold[monthIx] * (i.price - i.cost); }))]));
+    m.appendChild(table(['Item', 'Cost', 'Price', 'Profit'], report.items.map(function (i) { return [i.name + ' ' + i.size, money(i.cost), money(i.price), money(i.profit[monthIx])]; }),
+      ['Total', '', '', money(sum(function (i) { return i.profit[monthIx]; }))]));
   }
 })();

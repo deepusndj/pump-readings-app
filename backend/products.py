@@ -153,6 +153,36 @@ def edit_item(iid: int, body: EditItem, x_owner_password: Optional[str] = Header
     return {"ok": True}
 
 
+class RateRow(BaseModel):
+    item: int
+    price: float
+    cost: float = 0
+
+
+class RatesBody(BaseModel):
+    rates: List[RateRow]
+
+
+@router.put("/rates")
+def set_rates(body: RatesBody, x_owner_password: Optional[str] = Header(None)):
+    """Owner: set the selling and buying price of several items at once. Entries already
+    saved keep the rate they were made at; the new rate applies from now on."""
+    _require_owner(x_owner_password)
+    rows = _items()
+    by_id = {r["id"]: r for r in rows}
+    changed = 0
+    for rr in body.rates:
+        it = by_id.get(rr.item)
+        if it is None:
+            raise HTTPException(status_code=404, detail="Item not found")
+        price, cost = _money(rr.price, "selling price"), _money(rr.cost, "buying price")
+        if (it["price"], it["cost"]) != (price, cost):
+            it["price"], it["cost"] = price, cost
+            changed += 1
+    db.set_setting("op_items", rows)
+    return {"ok": True, "changed": changed}
+
+
 @router.delete("/items/{iid}")
 def remove_item(iid: int, x_owner_password: Optional[str] = Header(None)):
     """Hides the item from every screen but keeps its history."""
@@ -192,7 +222,9 @@ def _record(kind: str, body: MoveBody):
         if ln.item not in items:
             raise HTTPException(status_code=400, detail="An item in this list no longer exists. Reload and try again.")
         q = _qty(ln.qty, "quantity") if ln.qty else 0
-        base = dict(item=ln.item, date=body.date, by=by, note=_text(body.note), at=_now())
+        it = items[ln.item]
+        base = dict(item=ln.item, date=body.date, by=by, note=_text(body.note), at=_now(),
+                    price=it["price"], cost=it["cost"])  # the rates in force when it was entered
         if q:
             new.append(dict(id=nid, kind=kind, qty=q, **base)); nid += 1
             stock[ln.item] += q if kind == "recv" else -q
@@ -241,16 +273,22 @@ def report(group: str, x_owner_password: Optional[str] = Header(None)):
             continue
         sold = {k: 0 for k in months}
         recv = {k: 0 for k in months}
+        value = {k: 0.0 for k in months}
+        profit = {k: 0.0 for k in months}
         for mv in moves:
             if mv["item"] != it["id"]:
                 continue
             k = mv["date"][:7]
             if k in sold and mv["kind"] == "sale":
                 sold[k] += mv["qty"]
+                pr, co = mv.get("price", it["price"]), mv.get("cost", it["cost"])
+                value[k] += mv["qty"] * pr
+                profit[k] += mv["qty"] * (pr - co)
             elif k in recv and mv["kind"] == "recv":
                 recv[k] += mv["qty"]
         out.append({**_public(it, st[it["id"]]), "cost": it["cost"], "sold": [sold[k] for k in months],
-                    "recv": [recv[k] for k in months]})
+                    "recv": [recv[k] for k in months],
+                    "value": [round(value[k], 2) for k in months], "profit": [round(profit[k], 2) for k in months]})
     return {"months": months, "items": out}
 
 
