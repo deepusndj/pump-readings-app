@@ -29,6 +29,7 @@ import os
 
 import httpx
 
+import ai_more  # cash balance sheet + other products tools
 import database as db
 
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
@@ -267,7 +268,7 @@ AI_SUGGESTIONS = [
 WRITE_TOOL_NAMES = {
     "update_reading_pump", "delete_reading", "add_cost", "delete_cost_item",
     "update_stock", "delete_stock_entry", "update_targets", "update_rates",
-}
+} | ai_more.WRITE_NAMES
 
 
 # ---------------------------------------------------------------------------
@@ -580,6 +581,7 @@ def system_instruction():
         "get_reading_detail for pump-by-pump fuel readings; get_costs_range for itemized expenses over a range; get_cost_detail "
         "for one date's full breakdown; get_cost_category_totals to total spend per category; get_stock_range / get_stock_detail "
         "for tank dips and litres received; get_rate_history for every past change to the selling rate.\n\n"
+        + ai_more.GUIDE +
         "Changing data: if the owner asks you to add, correct, or delete a reading, cost entry, stock entry, target, or "
         "margin/rate, call the matching tool directly — do not just describe the change and do not ask for confirmation in your "
         "own text first. Every one of those tools shows the owner a Confirm/Cancel card and will not save or delete anything "
@@ -717,6 +719,8 @@ WRITE_TOOL_DECLS = [
     },
 ]
 
+READ_TOOL_DECLS += ai_more.READ_DECLS
+WRITE_TOOL_DECLS += ai_more.WRITE_DECLS
 ALL_TOOLS = [{"functionDeclarations": READ_TOOL_DECLS + WRITE_TOOL_DECLS}]
 
 
@@ -748,6 +752,8 @@ def run_read_tool(name, args):
         return db.get_stock(args.get("date")) or {"found": False}
     if name == "get_rate_history":
         return RATE_CHANGES
+    if name in ai_more.READ_NAMES:
+        return ai_more.run_read(name, args)
     return {"error": f"unknown read tool {name}"}
 
 
@@ -802,6 +808,8 @@ def summarize_write_call(name, args):
             if args.get(key) is not None and args.get(key) != current.get(key):
                 changes.append(f"{label} {prefix}{current.get(key)} → {prefix}{args.get(key)}")
         return "Change rates: " + ", ".join(changes) if changes else "No rate changes to make"
+    if name in ai_more.WRITE_NAMES:
+        return ai_more.summarize(name, args)
     return f"Run {name} with {json.dumps(args)}"
 
 
@@ -906,6 +914,9 @@ def execute_write_call(name, args):
                 next_rates[key] = args[key]
         db.set_setting("rates", next_rates)
         return {"confirmed": True, "old": current, "new": next_rates}
+
+    if name in ai_more.WRITE_NAMES:
+        return ai_more.execute(name, args)
 
     return {"confirmed": False, "error": f"unknown write tool {name}"}
 

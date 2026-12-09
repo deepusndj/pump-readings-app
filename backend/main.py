@@ -676,7 +676,13 @@ def backups_delete(backup_id: int, x_owner_password: Optional[str] = Header(None
 
 @app.get("/api/health")
 def health():
-    return db.health_summary()
+    h = db.health_summary()
+    try:  # Other products running low (names and counts only, no prices)
+        low = [i for i in products.list_items()["items"] if i["isLow"]]
+        h["otherProductsLow"] = [{"item": f"{i['name']} {i['size']}", "stock": i["stock"]} for i in low]
+    except Exception:
+        h["otherProductsLow"] = None
+    return h
 
 
 @app.get("/api/notify/test")
@@ -695,8 +701,16 @@ def _day_figures(target: str) -> dict:
     rates = ai_assistant.get_rates()
     rate = ai_assistant.rate_for_date(target, rates)
 
+    sold = {}
+    try:  # engine oil / battery water units sold that day
+        names = {i["id"]: f"{i['name']} {i['size']}" for i in products._items()}
+        for m in products._moves():
+            if m.get("date") == target and m.get("kind") == "sale":
+                sold[names.get(m["item"], "item")] = sold.get(names.get(m["item"], "item"), 0) + m["qty"]
+    except Exception:
+        pass
     if not reading:
-        return {"date": target, "entered": False}
+        return {"date": target, "entered": False, "otherProductsSold": sold}
 
     totals = reading.get("totals") or {}
     petrol_l = totals.get("petrol") or 0
@@ -708,6 +722,7 @@ def _day_figures(target: str) -> dict:
             operating_cost += it.get("amount") or 0
 
     return {
+        "otherProductsSold": sold,
         "date": target,
         "entered": True,
         "petrolL": round(petrol_l, 2),
