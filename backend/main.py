@@ -28,6 +28,7 @@ import database as db
 import ai_assistant
 import notify
 import balance
+import products
 
 OWNER_PASSWORD = os.environ.get("OWNER_PASSWORD", "changeme")
 
@@ -54,6 +55,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 app.include_router(balance.router)
+app.include_router(products.router)
 
 
 async def get_or_generate_daily_briefing(force: bool = False) -> dict:
@@ -751,7 +753,7 @@ async def no_stale_frontend(request, call_next):
     return resp
 
 
-# Frontend build: 2026-12-09 (Reason for short or excess cash, manager removes own same-day cash entries, owner Daily report).
+# Frontend build: 2026-12-09c (Other products: engine oil and battery water).
 # frontend files change, so Render (rootDir: backend) still redeploys.
 FRONTEND_DIR = os.path.join(os.path.dirname(__file__), "..", "frontend")
 if os.path.isdir(FRONTEND_DIR):

@@ -134,7 +134,8 @@
   };
   $('ownPump').onclick = function () {
     document.getElementById('mgrApp').classList.add('hidden');
-    if (typeof enterApp === 'function') enterApp('owner');
+    if (typeof window.openPumpChooser === 'function') window.openPumpChooser('owner');
+    else if (typeof enterApp === 'function') enterApp('owner');
   };
   $('ownCash').onclick = function () { cashAdmin = true; openCash(); };
 

@@ -2362,7 +2362,7 @@ function renderRoleScreen() {
   document.getElementById('appWrap').classList.add('hidden');
   document.getElementById('roleScreen').classList.remove('hidden');
   document.getElementById('roleOwnerGate').innerHTML = '';
-  document.getElementById('roleEmployeeBtn').onclick = () => enterApp('employee');
+  document.getElementById('roleEmployeeBtn').onclick = () => (typeof window.openPumpChooser === 'function' ? window.openPumpChooser('employee') : enterApp('employee'));
   document.getElementById('roleOwnerBtn').onclick = async () => {
     if (ownerUnlocked()) { openOwnerChoice(); return; }
     const saved = savedOwnerPw();

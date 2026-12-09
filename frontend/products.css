@@ -1,0 +1,54 @@
+/* Other products (engine oil, battery water) */
+#opApp{min-height:100vh}
+#opApp.hidden{display:none}
+#opApp .op-head{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:14px 16px;background:var(--surface-raised);border-top:3px solid var(--petrol);border-bottom:1px solid var(--line)}
+#opApp .op-head b{font-size:17px;display:block}
+#opApp .op-head small{color:var(--text-dim);font-size:12px}
+#opApp .op-ghost{background:none;border:1px solid var(--line);color:var(--text-dim);border-radius:10px;padding:8px 12px;font:600 13px var(--font-ui);cursor:pointer}
+#opApp .op-danger{color:var(--alert);border-color:var(--alert)}
+#opApp .op-link{display:block;margin:22px auto 0;background:none;border:0;color:var(--text-dim);font:600 13px var(--font-ui);cursor:pointer}
+#opApp .op-tabs{display:flex;gap:6px;padding:12px 16px 4px;overflow-x:auto}
+#opApp .op-tab,#opApp .op-chip{white-space:nowrap;padding:9px 14px;border-radius:10px;background:var(--surface);border:1px solid var(--line);color:var(--text-dim);font:600 13px var(--font-ui);cursor:pointer}
+#opApp .op-tab.on,#opApp .op-chip.on{background:var(--petrol);border-color:var(--petrol);color:#1a1405}
+#opApp .op-body{padding:12px 16px 40px;max-width:560px;margin:0 auto}
+#opApp .op-chips{display:flex;gap:6px;margin-bottom:12px}
+#opApp .op-label{text-align:center;color:var(--text-dim);font-size:12px;font-weight:600;margin:14px 0 8px}
+#opApp .op-card{background:var(--surface-raised);border:1px solid var(--line);border-radius:var(--radius);margin-bottom:10px;overflow:hidden;padding:0}
+#opApp .op-card h3{margin:0;padding:12px 14px 4px;font-size:14px}
+#opApp .op-row,#opApp .op-hrow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 14px;width:100%;background:none;border:0;color:inherit;font:inherit;text-align:left}
+#opApp .op-hrow{cursor:pointer}
+#opApp .op-nm span{font-weight:600}
+#opApp .op-nm small{display:block;color:var(--text-dim);font-size:12px;margin-top:2px}
+#opApp .op-qty{font-family:var(--font-num);color:var(--text-dim);white-space:nowrap}
+#opApp .op-qty.low{color:var(--alert);font-weight:600}
+#opApp .op-two{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:0 14px 12px}
+#opApp .op-field{padding:0 0 0;margin-top:10px}
+#opApp .op-card .op-field{padding:0 14px 10px}
+#opApp .op-two .op-field{padding:0;margin:0}
+#opApp .op-field label{display:block;color:var(--text-dim);font-size:12px;margin-bottom:4px}
+#opApp input{width:100%;box-sizing:border-box;background:var(--bg);border:1px solid var(--line);color:var(--text);border-radius:10px;padding:10px;font:16px var(--font-num)}
+#opApp input:focus{outline:none;border-color:var(--petrol)}
+#opApp input[readonly]{opacity:.75}
+#opApp .op-save{display:block;width:100%;margin-top:16px;background:var(--petrol);color:#1a1405;border:0;border-radius:12px;padding:14px;font:700 15px var(--font-ui);cursor:pointer}
+#opApp .op-save:disabled{opacity:.6}
+#opApp .op-btns{display:flex;gap:8px;padding:6px 14px 14px}#opApp .op-btns .op-save{margin:0;flex:2}#opApp .op-btns .op-ghost{flex:1}
+#opApp .op-note{color:var(--text-faint);font-size:12.5px;padding:6px 14px;margin:0;text-align:center}
+#opApp .op-err{color:var(--alert)}#opApp .op-ok{color:var(--ok)}
+#opApp .op-msg{padding:8px 14px;font-size:13px;text-align:center}
+#opApp .op-dashed{display:block;width:calc(100% - 28px);margin:12px 14px 0;border:1px dashed var(--petrol);background:none;color:var(--petrol);border-radius:12px;padding:12px;font:600 14px var(--font-ui);cursor:pointer}
+#opApp .op-kpis{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
+#opApp .op-kpi{background:var(--surface-raised);border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px}
+#opApp .op-kpi small{display:block;color:var(--text-dim);font-size:12px}#opApp .op-kpi b{font:600 18px var(--font-num)}
+#opApp .op-edit{border-top:1px solid var(--line);padding-top:10px;background:var(--surface)}
+#opApp .op-edit>.op-field{padding:0 14px 10px}
+#opApp .op-hist{padding:4px 14px 12px}#opApp .op-hist small{color:var(--text-dim)}
+#opApp .op-mv{display:flex;justify-content:space-between;align-items:center;font-size:12.5px;color:var(--text-dim);padding:4px 0;border-bottom:1px solid var(--line)}
+#opApp .op-x{background:none;border:0;color:var(--alert);font-size:18px;cursor:pointer;padding:0 6px}
+#opApp .op-tbl{width:100%;border-collapse:collapse;font-size:13px}
+#opApp .op-tbl th{text-align:left;color:var(--text-dim);font-weight:600;padding:10px 12px;border-bottom:1px solid var(--line)}
+#opApp .op-tbl td{padding:10px 12px;border-bottom:1px solid var(--line)}
+#opApp .op-tbl tr.tot td{font-weight:700;border-bottom:0}
+.op-overlay{position:fixed;inset:0;background:rgba(5,12,20,.72);display:flex;align-items:center;justify-content:center;padding:24px;z-index:1000}
+.op-dialog{background:var(--surface-raised,#142A43);color:var(--text);border:1px solid var(--line);border-radius:16px;padding:20px;max-width:320px;width:100%;text-align:center;background-color:var(--bg)}
+.op-dialog b{font-size:17px}.op-dialog p{margin:10px 0 16px;line-height:1.45}
+.op-dialog .op-save{display:block;width:100%;background:var(--petrol);color:#1a1405;border:0;border-radius:12px;padding:12px;font:700 15px var(--font-ui);cursor:pointer}
