@@ -25,20 +25,56 @@ MAX_MOVES = 60000
 MAX_ITEMS = 200
 
 SEED = [
+    ("oil", "Mak 4T 20W40", "1000 ml", 12), ("oil", "Mak 20W40 CF", "500 ml", 24),
+    ("oil", "Mak 4T 10W30", "1000 ml", 12),
+    ("oil", "Mak 2T", "20 ml", 600), ("oil", "Mak 2T", "40 ml", 300), ("oil", "Mak 2T", "60 ml", 200),
+    ("oil", "Mak Brake Fluid", "100 ml", 48),
+    ("water", "Battery Water", "1000 ml", 0), ("water", "Battery Water", "5000 ml", 0),
+]
+# The list the station first started with (replaced once by the real list above, if still untouched).
+OLD_SEED = [
     ("oil", "2T Oil", "20 ml"), ("oil", "2T Oil", "40 ml"), ("oil", "2T Oil", "250 ml"),
     ("oil", "15W40", "500 ml"), ("oil", "15W40", "1000 ml"),
     ("oil", "20W40", "500 ml"), ("oil", "20W40", "1000 ml"),
     ("oil", "Brake Fluid", "100 ml"), ("oil", "Brake Fluid", "250 ml"),
-    ("water", "Battery Water", "1000 ml"), ("water", "Battery Water", "5000 ml"),
 ]
+
+
+def _seed_item(n, g, name, size, opening):
+    return {"id": n, "group": g, "name": name, "size": size, "cost": 0, "price": 0, "low": 5,
+            "opening": opening, "active": True, "createdAt": _now()}
+
+
+def _migrate_real_list(rows) -> list:
+    """One time: swap the first placeholder oils for the real list with its counted stock.
+    Only when nothing was priced, counted or sold yet; otherwise just add what is missing."""
+    if db.get_setting("op_seed_real", {}):
+        return rows
+    moved = {m.get("item") for m in _moves()}
+    old = {(g, n, s) for g, n, s in OLD_SEED}
+    untouched = [r for r in rows if isinstance(r, dict) and (r.get("group"), r.get("name"), r.get("size")) in old
+                 and not r.get("price") and not r.get("cost") and not r.get("opening") and r["id"] not in moved]
+    have = {(r.get("group"), r.get("name"), r.get("size")) for r in rows if isinstance(r, dict) and r.get("active", True)}
+    drop = {r["id"] for r in untouched}
+    rows = [r for r in rows if not (isinstance(r, dict) and r["id"] in drop)]
+    nid = max([r["id"] for r in rows if isinstance(r, dict)] or [0])
+    for g, n, s, o in SEED:
+        if g == "oil" and (g, n, s) not in have:
+            nid += 1
+            rows.append(_seed_item(nid, g, n, s, o))
+    db.set_setting("op_items", rows)
+    db.set_setting("op_seed_real", {"done": True})
+    return rows
 
 
 def _items() -> list:
     rows = db.get_list_setting("op_items")
     if not rows:  # first use: start with the station's real product list, prices still to be set
-        rows = [{"id": i + 1, "group": g, "name": n, "size": s, "cost": 0, "price": 0, "low": 5,
-                 "opening": 0, "active": True, "createdAt": _now()} for i, (g, n, s) in enumerate(SEED)]
+        rows = [_seed_item(i + 1, g, n, s, o) for i, (g, n, s, o) in enumerate(SEED)]
         db.set_setting("op_items", rows)
+        db.set_setting("op_seed_real", {"done": True})
+    else:
+        rows = _migrate_real_list(rows)
     return [r for r in rows if isinstance(r, dict)]
 
 
