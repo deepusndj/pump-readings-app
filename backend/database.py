@@ -534,6 +534,7 @@ def build_full_snapshot():
         "cashDeposits": get_list_setting("bs_deposits"),
         "creditorPayments": get_list_setting("bs_cr_payments"),
         "cashBorrows": get_list_setting("bs_cash_borrows"),
+        "cashRemoved": get_list_setting("bs_cash_removed"),
     }
 
 

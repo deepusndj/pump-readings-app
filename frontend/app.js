@@ -1939,6 +1939,7 @@ function renderSummaryTab() {
       </div>
       <div class="backup-note">A backup is taken automatically about once a month, the next time you open the app. You can also back up on demand.</div>
       <button class="briefing-refresh" id="backupNowBtn">Backup now</button>
+      <div class="backup-note" id="backupEmailNote"></div>
       <div id="backupList"><div class="loading">Loading…</div></div>
     </div>`;
 
@@ -1976,6 +1977,13 @@ async function loadBackups() {
   try {
     const result = await api('GET', '/backups', undefined, true);
     if (whenEl) whenEl.textContent = result.lastBackupAt ? 'Last backup ' + timeAgo(result.lastBackupAt) : 'No backups yet';
+    const noteEl = document.getElementById('backupEmailNote');
+    if (noteEl) {
+      const le = result.lastEmail;
+      noteEl.textContent = !result.emailConfigured ? 'Email copy is not set up yet, so backups only exist inside the app database.'
+        : le && le.ok ? 'Last copy emailed ' + timeAgo(le.at) + '.'
+        : le ? 'Last email failed: ' + le.error : 'Each new automatic backup is also emailed to you.';
+    }
     if (!result.backups.length) {
       listEl.innerHTML = '<div class="empty-state">No backups yet — click "Backup now" to create the first one.</div>';
       return;
@@ -1988,10 +1996,18 @@ async function loadBackups() {
           <span class="backup-size">${(b.sizeBytes / 1024).toFixed(1)} KB</span>
         </div>
         <div class="backup-row-actions">
+          ${result.emailConfigured ? `<button class="pill-btn" data-em="${b.id}">Email me</button>` : ''}
           <button class="pill-btn" data-dl="${b.id}">Download</button>
           <button class="pill-btn danger" data-del="${b.id}">Delete</button>
         </div>
       </div>`).join('');
+    listEl.querySelectorAll('[data-em]').forEach(btn =>
+      btn.addEventListener('click', async () => {
+        btn.disabled = true; btn.textContent = 'Sending…';
+        try { await api('POST', '/backups/' + btn.getAttribute('data-em') + '/email', {}, true); showFcToast('Backup emailed'); }
+        catch (e) { showFcToast(e.message || 'Email failed'); }
+        await loadBackups();
+      }));
     listEl.querySelectorAll('[data-dl]').forEach(btn =>
       btn.addEventListener('click', () => downloadBackup(btn.getAttribute('data-dl'))));
     listEl.querySelectorAll('[data-del]').forEach(btn =>

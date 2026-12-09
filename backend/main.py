@@ -25,6 +25,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 import database as db
+import backup_email
 import ai_assistant
 import notify
 import balance
@@ -628,7 +629,8 @@ async def ai_resolve(body: AiResolveBody, x_owner_password: Optional[str] = Head
 @app.get("/api/backups")
 def backups_list(x_owner_password: Optional[str] = Header(None)):
     require_owner(x_owner_password)
-    return {"backups": db.list_backups(), "lastBackupAt": db.last_backup_at()}
+    return {"backups": db.list_backups(), "lastBackupAt": db.last_backup_at(),
+            "emailConfigured": backup_email.configured(), "lastEmail": db.get_setting("backup_email_last", None)}
 
 
 @app.post("/api/backups")
@@ -644,7 +646,23 @@ def backups_check(x_owner_password: Optional[str] = Header(None)):
     backup if the last one is 30+ days old (or none exists yet)."""
     require_owner(x_owner_password)
     created = db.maybe_auto_backup(min_days=30)
-    return {"created": created, "lastBackupAt": db.last_backup_at()}
+    emailed = None
+    if created and backup_email.configured():
+        emailed = backup_email.send_backup(db.get_backup(created["id"]))
+    return {"created": created, "emailed": emailed, "lastBackupAt": db.last_backup_at()}
+
+
+@app.post("/api/backups/{backup_id}/email")
+def backups_email(backup_id: int, x_owner_password: Optional[str] = Header(None)):
+    """Email one stored backup to the owner (the 'Email me' button)."""
+    require_owner(x_owner_password)
+    backup = db.get_backup(backup_id)
+    if backup is None:
+        raise HTTPException(status_code=404, detail="Backup not found")
+    res = backup_email.send_backup(backup)
+    if not res["ok"]:
+        raise HTTPException(status_code=502, detail=res["error"])
+    return res
 
 
 @app.get("/api/backups/{backup_id}/download")
@@ -751,7 +769,7 @@ async def no_stale_frontend(request, call_next):
     return resp
 
 
-# Frontend build: 2026-12-09 (Reason for short or excess cash, manager removes own same-day cash entries, owner Daily report).
+# Frontend build: 2026-12-09b (Backups can be emailed to the owner).
 # frontend files change, so Render (rootDir: backend) still redeploys.
 FRONTEND_DIR = os.path.join(os.path.dirname(__file__), "..", "frontend")
 if os.path.isdir(FRONTEND_DIR):
