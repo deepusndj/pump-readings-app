@@ -236,9 +236,23 @@
       <div class="crsum" style="margin-top:10px;grid-template-columns:1fr">
         <div><small>Still to return</small><b id="mgr_bd_owe" style="font-size:22px">&#8377;0.00</b></div>
       </div>
+      <h2>Returned by UPI or online</h2>
+      <div class="panel">
+        <div class="top-fields">
+          <div><label for="mgr_bo_date">Date returned</label><input type="date" id="mgr_bo_date"></div>
+          <div><label for="mgr_bo_amt">Amount</label><div class="money"><input id="mgr_bo_amt" inputmode="decimal" placeholder="0.00"></div></div>
+        </div>
+        <label for="mgr_bo_mode" style="display:block;color:var(--dim);font-size:12px;margin:10px 0 4px">Paid by</label>
+        <select id="mgr_bo_mode" style="width:100%"><option>UPI</option><option>Online banking</option><option>Bank transfer</option><option>Other</option></select>
+        <label for="mgr_bo_note" style="display:block;color:var(--dim);font-size:12px;margin:10px 0 4px">Note <span class="pill">optional</span></label>
+        <input id="mgr_bo_note" placeholder="UPI reference or details" autocomplete="off" maxlength="80">
+        <div class="errmsg" id="mgr_bo_err" hidden></div>
+        <div class="actions" style="grid-template-columns:1fr"><button class="primary" id="mgr_bo_save">Save return</button></div>
+        <p style="color:var(--faint);font-size:12px;margin:8px 0 0">This only reduces what is still owed to this lender. It is not added to any balance sheet or to the cash in hand.</p>
+      </div>
       <h2>Entries</h2>
       <div class="ledger" id="mgr_bd_ledger"></div>
-      <p class="note">To record a return, open a balance sheet and use &ldquo;Return borrowed money&rdquo; under Borrowed money.</p>
+      <p class="note">For a return paid in cash, open a balance sheet and use &ldquo;Return borrowed money&rdquo; under Borrowed money. Entered a UPI return by mistake? Tap &times; within 24 hours to take it back. Older entries need the owner.</p>
     </div>
   </section>
 
@@ -515,7 +529,7 @@
 <div class="fc-toast" id="fcToast"></div>
 
 <script src="app.js?v=20261204b"></script>
-<script src="manager.js?v=20261209b"></script>
+<script src="manager.js?v=20261215a"></script>
 <script src="products.js?v=20261209b"></script>
 <script src="gridpaste.js?v=20261202b"></script>
 <script src="view.js?v=20261202c"></script>

@@ -301,7 +301,7 @@
     var w = document.createElement('div'); w.className = 'rmlog';
     list.slice(0, 20).forEach(function (x) {
       var r = document.createElement('div');
-      r.textContent = (x.by || 'Someone') + ' removed ' + (x.kind === 'deposit' ? 'a deposit' : 'borrowed cash') + ' of ' + fmt(x.amount) + (x.who ? ' (' + x.who + ')' : '') + ' dated ' + dshort(x.date) + ' on ' + dshort((x.removedAt || '').slice(0, 10)) + '.';
+      r.textContent = (x.by || 'Someone') + ' removed ' + (x.kind === 'deposit' ? 'a deposit' : x.kind === 'online return' ? 'a UPI/online return' : 'borrowed cash') + ' of ' + fmt(x.amount) + (x.who ? ' (' + x.who + ')' : '') + ' dated ' + dshort(x.date) + ' on ' + dshort((x.removedAt || '').slice(0, 10)) + '.';
       w.appendChild(r);
     });
     box.appendChild(w);
@@ -355,11 +355,11 @@
       box.appendChild(card);
     });
   }
-  function removeBtn(label, run) {
+  function removeBtn(label, run, after) {
     var x = document.createElement('button'); x.className = 'x'; x.type = 'button'; x.textContent = '\u00d7';
     x.setAttribute('aria-label', label); x.style.padding = '0 4px';
     x.onclick = async function () {
-      try { await run(); await renderCash(); toast('Removed'); } catch (e) { toast('Could not remove: ' + e.message, true); }
+      try { await run(); await (after || renderCash)(); toast('Removed'); } catch (e) { toast('Could not remove: ' + e.message, true); }
     };
     return x;
   }
@@ -524,9 +524,30 @@
       var s = r.children; s[0].textContent = dshort(e.date);
       var sm = document.createElement('small'); sm.textContent = e.shift; s[0].appendChild(sm);
       s[1].textContent = e.type === 'in' ? fmt(e.amount) : ''; s[2].textContent = e.type === 'out' ? fmt(e.amount) : '';
-      s[3].textContent = fmt(bal); L.appendChild(r);
+      s[3].textContent = fmt(bal);
+      if (e.online) {
+        sm.textContent = e.shift + (e.note ? ' \u00b7 ' + e.note : '');
+        if (e.canRemove) s[2].appendChild(removeBtn('Remove this return', function () { return cashCall('DELETE', '/lender-online/' + e.payId); }, refreshBorr));
+      }
+      L.appendChild(r);
     });
+    if (!$('bo_date').value) $('bo_date').value = today();
   }
+  $('bo_save').onclick = async function () {
+    var a = num($('bo_amt').value), d = $('bo_date').value, er = $('bo_err');
+    var c = brLedgers.filter(function (x) { return x.name.toLowerCase() === brSel; })[0];
+    if (!c) return;
+    if (!d) { er.textContent = 'Choose the date it was returned.'; er.hidden = false; return; }
+    if (!(a > 0)) { er.textContent = 'Enter the amount returned.'; er.hidden = false; return; }
+    if (a > c.owing + 0.004) { er.textContent = 'That is more than the ' + fmt(c.owing) + ' still owed.'; er.hidden = false; return; }
+    er.hidden = true; this.disabled = true;
+    try {
+      await cashCall('POST', '/lender-online', { name: c.name, date: d, amount: a, mode: $('bo_mode').value, note: $('bo_note').value });
+      $('bo_amt').value = ''; $('bo_note').value = '';
+      await refreshBorr(); toast('Return saved');
+    } catch (e) { er.textContent = e.message; er.hidden = false; }
+    this.disabled = false;
+  };
   $('brBack').onclick = function () { brSel = null; $('brList').hidden = false; $('brDetail').hidden = true; renderBorr(); };
   $('br_search').addEventListener('input', renderBorr);
   $('br_filter').addEventListener('click', function (e) { var b = e.target.closest('.chip'); if (!b) return; brFilter = b.dataset.f; renderBorr(); });

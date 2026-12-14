@@ -534,6 +534,7 @@ def build_full_snapshot():
         "cashDeposits": get_list_setting("bs_deposits"),
         "creditorPayments": get_list_setting("bs_cr_payments"),
         "cashBorrows": get_list_setting("bs_cash_borrows"),
+        "lenderOnlineReturns": get_list_setting("bs_lender_online"),
         "otherProductItems": get_list_setting("op_items"),
         "otherProductMoves": get_list_setting("op_moves"),
     }

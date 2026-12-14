@@ -9,6 +9,7 @@ Data:
   creditors                    the list people pick from in the balance sheet
   settings 'bs_names'          remembered expense / staff names
   settings 'bs_test_rates'     testing-fuel rate changes: [{from, petrol?, diesel?}]
+  settings 'bs_lender_online'  returns of borrowed money by UPI/online (never in a balance sheet): [{id, name, date, amount, mode, note, at}]
   settings 'bs_cr_payments'    creditor repayments by bank/UPI/online (never in a balance sheet): [{id, cid, date, amount, mode, note}]
   settings 'bs_deposits'       cash deposited to the bank: [{id, date, amount, note}]
   settings 'bs_cash_borrows'   cash borrowed by hand (not in a balance sheet): [{id, date, name, amount}]
@@ -426,6 +427,11 @@ def _build_borrowings(skip=None):
         c = lender(b["name"])
         if c is not None:
             c["entries"].append({"date": b["date"], "shift": CASH_LABEL, "type": "in", "amount": round(b["amount"], 2)})
+    for r in _lender_online():
+        c = lender(r["name"])
+        if c is not None:
+            c["entries"].append({"date": r["date"], "shift": r.get("mode", "UPI"), "type": "out", "amount": round(r["amount"], 2),
+                                 "online": True, "payId": r["id"], "note": r.get("note", ""), "canRemove": _can_remove(r)})
     out = []
     for c in by_key.values():
         c["entries"].sort(key=lambda e: (e["date"], 0 if e["shift"] == "Morning" else 1, 0 if e["type"] == "in" else 1))
@@ -440,6 +446,42 @@ def _build_borrowings(skip=None):
         out.append(c)
     out.sort(key=lambda c: (-c["owing"], c["name"].lower()))
     return out
+
+
+def _lender_online() -> list:
+    return [r for r in _list_setting("bs_lender_online") if isinstance(r, dict)]
+
+
+ONLINE_MODES = ("UPI", "Online banking", "Bank transfer", "Other")
+
+
+class LenderOnlineBody(BaseModel):
+    name: str
+    date: str
+    amount: float
+    mode: str = "UPI"
+    note: str = ""
+
+
+@router.post("/cash/lender-online")
+def add_lender_online(body: LenderOnlineBody):
+    """Money returned to a lender by UPI / online (not cash). It only reduces what is
+    owed to that lender; it never reaches a balance sheet or the cash in hand."""
+    name = _clean_name(body.name)
+    lender = next((b for b in _build_borrowings() if b["name"].lower() == name.lower()), None) if name else None
+    if lender is None:
+        raise HTTPException(status_code=404, detail="Lender not found")
+    amount = _amount(body.amount)
+    if amount > lender["owing"] + 0.004:
+        raise HTTPException(status_code=400, detail=f"That is more than the {lender['owing']:.2f} still owed to {lender['name']}.")
+    rows = _lender_online()
+    if len(rows) >= MAX_CASH_ENTRIES:
+        raise HTTPException(status_code=409, detail="Too many online returns are stored.")
+    row = {"id": _next_id(rows), "name": lender["name"], "date": _check_date(body.date), "amount": amount,
+           "mode": body.mode if body.mode in ONLINE_MODES else "UPI", "note": _text(body.note), "at": _now()}
+    rows.append(row)
+    db.set_setting("bs_lender_online", rows)
+    return {"ok": True, "id": row["id"]}
 
 
 @router.get("/borrowings")
@@ -718,6 +760,11 @@ def remove_deposit(rid: int, x_owner_password: Optional[str] = Header(None)):
 @router.delete("/cash/borrow/{rid}")
 def remove_cash_borrow(rid: int, x_owner_password: Optional[str] = Header(None)):
     return _remove_cash("bs_cash_borrows", "borrow", rid, x_owner_password)
+
+
+@router.delete("/cash/lender-online/{rid}")
+def remove_lender_online(rid: int, x_owner_password: Optional[str] = Header(None)):
+    return _remove_cash("bs_lender_online", "online return", rid, x_owner_password)
 
 
 @router.get("/cash/removed")
