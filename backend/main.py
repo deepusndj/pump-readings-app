@@ -744,6 +744,41 @@ def digest(date: Optional[str] = Query(None)):
     return _day_figures(target)
 
 
+@app.get("/api/month-summary")
+def month_summary(month: Optional[str] = Query(None)):
+    """Read-only month figures for Friday's Today screen: totals to date and one
+    row per day (litres, sales, running costs, net profit). `month` is YYYY-MM;
+    default is the current month. Public and read-only like the other GETs."""
+    today = datetime.date.today()
+    key = month or today.strftime("%Y-%m")
+    try:
+        y, m = (int(x) for x in key.split("-"))
+        datetime.date(y, m, 1)
+    except Exception:
+        raise HTTPException(status_code=400, detail="month must be YYYY-MM")
+    rates = ai_assistant.get_rates()
+    from_d, to_d = ai_assistant.month_range(key)
+    readings = sorted(db.list_readings(from_d, to_d, 100), key=lambda r: r["date"])
+    costs = {}
+    for c in db.list_costs(from_d, to_d, 100):
+        costs[c["date"]] = costs.get(c["date"], 0) + sum(
+            (it.get("amount") or 0) for it in (c.get("items") or []) if it.get("category") != "Fuel Purchase")
+    mp, md = rates.get("marginPetrol", 3.6), rates.get("marginDiesel", 2.5)
+    days = []
+    for r in readings:
+        t = r.get("totals") or {}
+        p, d = t.get("petrol") or 0, t.get("diesel") or 0
+        rate = ai_assistant.rate_for_date(r["date"], rates)
+        rev = p * rate["petrol"] + d * rate["diesel"]
+        oc = costs.get(r["date"], 0)
+        days.append({"date": r["date"], "petrolL": round(p, 2), "dieselL": round(d, 2),
+                     "revenue": round(rev, 2), "operatingCost": round(oc, 2),
+                     "netProfit": round(p * mp + d * md - oc, 2), "status": r.get("status", "ok")})
+    tot = {k: round(sum(x[k] for x in days), 2) for k in ("petrolL", "dieselL", "revenue", "operatingCost", "netProfit")}
+    months = sorted({r["date"][:7] for r in db.list_readings(None, None, 1000)} | {today.strftime("%Y-%m")}, reverse=True)
+    return {"month": key, "days": days, "daysEntered": len(days), "totals": tot, "months": months}
+
+
 # ---------------------------------------------------------------------------
 # Owner login check
 # ---------------------------------------------------------------------------
